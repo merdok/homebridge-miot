@@ -14,6 +14,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Fixed the "Air Purifier specific settings" section of the config UI not being shown for xiaomi.airp.* models.
 - Fixed the `screenControl`, `motorControl`, `heaterControl` and `showTemperature` options showing as unchecked in the config UI even though they are enabled by default, so the checkbox now reflects the actual default. Thanks @santiagosony for the contribution.
 
+### Fixed
+
+- Fixed IJAI v18 Matter room discovery, cleaning modes, pause and resume using the existing MiCloud transport. Mode and room selection now survive restarts.
+
+
 
 ## [2.2.0] - 2026-11-19
 ### Added
