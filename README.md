@@ -91,6 +91,7 @@ Example configuration:
 {
   "platforms": [
     {
+      "name": "miot",
       "platform": "miot",
       "micloud": {
         "username": "miotuser@mio.com",
@@ -190,6 +191,8 @@ Keep in mind that your device needs to support the feature which you enable, oth
 #### Platform configuration fields
 - `platform` [required]
 Must always be **"miot"**.
+- `name` [optional]
+Name of the platform, shown as the prefix of the plugin's lines in the Homebridge log. The Homebridge UI uses it to filter the **Plugin Logs** view, which stays empty when it is not set. **Default: "miot"**
 - `devices` [required]
 A list of your devices.
 - `micloud` [optional]
@@ -337,6 +340,7 @@ Example:
 {
   "platforms": [
     {
+      "name": "miot",
       "platform": "miot",
       "devices": [
         {
