@@ -9,6 +9,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Added an opt-in `detailedControls` option for the Xiaomi Smart Air Purifier 4 Compact (xiaomi.airp.cpa4) that brings back Auto and Favorite mode switches and adds Display Dim / Display Bright switches, so a specific mode or screen brightness can be used in HomeKit automations and scenes.
 
 ### Fixed
+- Fixed Apple Home "Turn Off" automations not turning off the Xiaomi Smart Air Purifier 4 Compact (xiaomi.airp.cpa4). Home sends the rotation speed and Auto/Manual state together with the off command, and the speed write switched the purifier to Favorite and powered it back on. Values sent in the same request as a turn off are now ignored.
 - Fixed the "Air Purifier specific settings" section of the config UI not being shown for xiaomi.airp.* models.
 - Fixed the `screenControl`, `motorControl`, `heaterControl` and `showTemperature` options showing as unchecked in the config UI even though they are enabled by default, so the checkbox now reflects the actual default. Thanks @santiagosony for the contribution.
 

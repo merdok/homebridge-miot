@@ -283,3 +283,40 @@ test('Dim and Bright switches select the screen brightness and Display restores 
   assert.equal(brightness(), 2);
   assert.equal(device.isOn(), true);
 });
+
+test('a HomeKit "Turn Off" that also carries speed and Manual mode only turns the purifier off', async () => {
+  // Apple Home sends Active=0, RotationSpeed and TargetAirPurifierState in one
+  // write request for a "Turn Off" automation action; HAP calls the handlers
+  // back to back in the same tick (seen in a real log as off, then level 11 +
+  // Favorite + on). The extra values must not power the purifier back on or
+  // change its mode or level.
+  const { accessory, device, writes } = await fixture();
+  const s = accessory.airPurifierService;
+  await Promise.all([
+    s.getCharacteristic(C.Active).handleSetRequest(C.Active.INACTIVE),
+    s.getCharacteristic(C.RotationSpeed).handleSetRequest(80),
+    s.getCharacteristic(C.TargetAirPurifierState).handleSetRequest(C.TargetAirPurifierState.MANUAL)
+  ]);
+  assert.deepEqual(writes, [['air-purifier:on', false]]);
+  assert.equal(device.isOn(), false);
+  assert.equal(device.getMode(), 0);
+  assert.equal(device.getFavoriteLevel(), 14);
+  await new Promise(resolve => setTimeout(resolve, 150));
+  assert.equal(s.getCharacteristic(C.Active).value, C.Active.INACTIVE);
+  assert.equal(s.getCharacteristic(C.RotationSpeed).value, 0);
+});
+
+test('speed and mode changes in a later request still work after turning off', async () => {
+  const { accessory, device } = await fixture();
+  const s = accessory.airPurifierService;
+  await s.getCharacteristic(C.Active).handleSetRequest(C.Active.INACTIVE);
+  await new Promise(resolve => setImmediate(resolve));
+  await s.getCharacteristic(C.RotationSpeed).handleSetRequest(20);
+  assert.equal(device.isOn(), true);
+  assert.equal(device.getMode(), 2);
+  assert.equal(device.getFavoriteLevel(), 2);
+  await s.getCharacteristic(C.Active).handleSetRequest(C.Active.INACTIVE);
+  await new Promise(resolve => setImmediate(resolve));
+  await s.getCharacteristic(C.TargetAirPurifierState).handleSetRequest(C.TargetAirPurifierState.AUTO);
+  assert.equal(device.getMode(), 0);
+});

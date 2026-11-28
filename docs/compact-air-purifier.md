@@ -12,6 +12,10 @@ the plugin's existing local or cloud connection configuration.
 - Fifteen manual levels map to 7–100% on the native slider. A zero-speed command
   turns the unit off while retaining its manual level. A positive-speed command
   sets the level, chooses Manual/Favorite, and turns it on, in that order.
+  Speed and Auto/Manual values that arrive in the same HomeKit request as a
+  turn off are ignored: Apple Home's "Turn Off" automation action sends them
+  along with Active=0, and applying them would switch to Favorite and power
+  the unit straight back on.
 - In Auto or Sleep, the displayed speed is measured RPM divided by the advertised
   2500 RPM maximum. This is a rotation-speed estimate, not an airflow measurement.
 - **Sleep** replaces the three mode switches. On selects Sleep and powers on;
