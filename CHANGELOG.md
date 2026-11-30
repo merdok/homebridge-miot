@@ -9,6 +9,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Added an opt-in `detailedControls` option for the Xiaomi Smart Air Purifier 4 Compact (xiaomi.airp.cpa4) that brings back Auto and Favorite mode switches and adds Display Dim / Display Bright switches, so a specific mode or screen brightness can be used in HomeKit automations and scenes.
 
 ### Fixed
+- Fixed Matter room cleaning for the Roidmi V60 (roidmi.vacuum.v60). Selecting a room in Apple Home failed with MIOT error -4006 because the generic room-sweep action was used; the robot's vendor room-cleaning action is now used with the map and segment payload it expects. Requires a `mapId` per room in `matterRooms`. Thanks @sadanro100 for the original contribution.
 - Fixed Apple Home "Turn Off" automations not turning off the Xiaomi Smart Air Purifier 4 Compact (xiaomi.airp.cpa4). Home sends the rotation speed and Auto/Manual state together with the off command, and the speed write switched the purifier to Favorite and powered it back on. Values sent in the same request as a turn off are now ignored.
 - Fixed the "Air Purifier specific settings" section of the config UI not being shown for xiaomi.airp.* models.
 - Fixed the `screenControl`, `motorControl`, `heaterControl` and `showTemperature` options showing as unchecked in the config UI even though they are enabled by default, so the checkbox now reflects the actual default. Thanks @santiagosony for the contribution.
