@@ -8,6 +8,14 @@
   "schema": {
     "type": "object",
     "properties": {
+      "name": {
+        "title": "Name",
+        "description": "Name of this plugin in the Homebridge log. The Homebridge UI uses it to show the plugin's own logs (Plugin Logs), so keep the default unless you have a reason to change it.",
+        "type": "string",
+        "default": "miot",
+        "minLength": 1,
+        "required": true
+      },
       "micloud": {
         "title": "Global MiCloud connection",
         "type": "object",
@@ -678,7 +686,9 @@
       }
     }
   },
-  "layout": [{
+  "layout": [
+    "name",
+    {
       "type": "fieldset",
       "title": "Generated Name Localization",
       "description": "Configure the language used for automatically generated service display names.",
