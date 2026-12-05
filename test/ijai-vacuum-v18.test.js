@@ -2,6 +2,10 @@ const assert = require('node:assert/strict');
 const test = require('node:test');
 const MiotDevice = require('../lib/protocol/MiotDevice.js');
 const Vacuum = require('../lib/modules/robotcleaner/devices/ijai.vacuum.v18.js');
+const {
+  MATTER_RVC_OPERATIONAL_STATES,
+  matterOperationalStateFromFlags
+} = require('../lib/modules/robotcleaner/RobotCleanerMatterUtils.js');
 
 const logger = { info() {}, warn() {}, error() {}, debug() {}, deepDebug() {}, table() {} };
 const action = (siid, aiid, input = []) => ({ did: '12345', siid, aiid, in: input });
@@ -197,6 +201,19 @@ test('cloud-only whole-home commands use the inherited path and room commands re
     ['miioCall', '12345', 'app_pause', []],
     ['action', action(2, 6)]
   ]);
+});
+
+test('v18 reports charging when the return-to-dock notice lingers', async () => {
+  const { vacuum } = await setup();
+  vacuum.batteryLevelProp().updateInternalValue(95);
+  vacuum.statusProp().updateInternalValue(4);
+  vacuum.faultProp().updateInternalValue(2104);
+
+  const matterState = () => matterOperationalStateFromFlags(vacuum.getOperationalStateFlags());
+  assert.equal(matterState(), MATTER_RVC_OPERATIONAL_STATES.CHARGING);
+
+  vacuum.faultProp().updateInternalValue(999);
+  assert.equal(matterState(), MATTER_RVC_OPERATIONAL_STATES.ERROR);
 });
 
 test('v18 reports charging and keeps actual faults visible', async () => {
