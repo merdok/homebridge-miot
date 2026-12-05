@@ -7,8 +7,8 @@
   - `local` - Uses local MIOT only.
   - `cloud` - Uses MiCloud only and requires MiCloud credentials or a cached session.
 - `matterHomeKitDockSwitch` - Adds a momentary HomeKit **Return to Dock** switch alongside the Matter robot. Default: `false`.
-- `matterRoomDiscovery` - `auto` or `disabled`. Default: `auto`. Tries local MIOT commands. The optional MiCloud map fallback below runs only when local discovery returns no rooms.
-- `matterRoomDiscoveryMiCloud` - Allows automatic discovery to download Dreame saved maps through MiCloud. Default: `false`. Requires a local connection for the map reference and configured MiCloud credentials or an enabled cached session. Robot control continues to use the selected connection.
+- `matterRoomDiscovery` - `auto` or `disabled`. Default: `auto`. Uses the discovery methods supported by the robot. MiCloud map downloads require the option below.
+- `matterRoomDiscoveryMiCloud` - Allows automatic discovery to download Dreame or IJAI v18 saved maps through MiCloud. Default: `false`. Requires a local connection for the map reference and configured MiCloud credentials or an enabled cached session. Robot control continues to use the selected connection.
 - `matterRoomDiscoveryInterval` - How often to refresh room discovery, in hours. Default: `6`.
 - `matterRooms` - Optional room definitions or name overrides for Matter room cleaning. Each entry can contain `id`, `name`, `mapId`, and `areaType`.
 
@@ -59,6 +59,12 @@ Only the map identified by `curr_id` is used. This value matches the binary map 
 Room discovery follows `matterRoomDiscoveryInterval` (six hours by default). After a map change, the next successful refresh replaces the discovered rooms, clears the previous room selection, and publishes the new areas to Matter. The plugin does not switch the vacuum's map when selecting a room. Failed downloads, unsupported formats, or an unknown current-map ID preserve the last successful room cache. Set `matterRoomDiscovery` to `disabled` to stop both discovery paths. Models without a supported discovery interface can still use `matterRooms` to provide room IDs manually.
 
 When a robot is removed or its identity changes, the plugin moves its orphaned external Matter storage into `~/.homebridge/.miot_matter_stale` (or the equivalent Homebridge storage path). If a configured robot is removed from Homebridge's Matter accessory cache, the plugin also quarantines the old commissioned storage before publishing it again, so it returns to the external-accessory list with fresh pairing credentials. The old storage remains recoverable.
+
+#### IJAI v18 Matter rooms
+
+Selected-room start, pause and resume require a local MIOT connection. Set `matterConnection` to `"local"` to require LAN control. `"auto"` also works when the robot connects locally. To find rooms automatically, enable **Allow MiCloud map discovery** and set the MiCloud country to your Xiaomi Home region. The robot's local room list can be incomplete, so discovery reads the uploaded map for the active floor.
+
+For manual setup, disable room discovery and add `matterRooms` entries with the map segment `id` (1 to 255), the active `mapId` and an optional `name`. Refresh discovery or update these entries after editing rooms on a map. See the [IJAI v18 protocol references](ijai-v18-references.md).
 
 ### Room cleaning
 
