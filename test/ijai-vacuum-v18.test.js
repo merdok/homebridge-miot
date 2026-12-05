@@ -9,6 +9,7 @@ const roomAction = (rooms, operation) => action(7, 3, [
   { piid: 24, value: rooms }, { piid: 25, value: 0 }, { piid: 26, value: operation }
 ]);
 const write = (siid, piid, value) => ['set_properties', [{ did: '12345', siid, piid, value }]];
+const selectedRooms = (ids, mapId = '42') => ids.map(vendorId => ({ vendorId, mapId }));
 
 async function setup() {
   const miot = new MiotDevice('192.0.2.18', 'token', '12345', 'ijai.vacuum.v18', 'Robot', logger);
@@ -53,21 +54,68 @@ test('invalid settings fail before changing the robot', async () => {
 
 test('selected rooms use typed local inputs without downloading the room catalogue', async () => {
   const { vacuum, calls } = await setup();
-  await vacuum.startRoomCleaning(['10', '11'], { mapId: '42', suction: 3 });
-  assert.deepEqual(calls.filter(([method]) => method !== 'get_properties'),
-    [write(2, 4, 0), write(7, 5, 3), ['action', roomAction('10,11', 1)]]);
+  const ids = ['10', '11'];
+  await vacuum.startRoomCleaning(ids, { rooms: selectedRooms(ids), suction: 3 });
+  const readMap = ['get_properties', [{ did: '12345', siid: 10, piid: 2 }]];
+  assert.deepEqual(calls, [readMap, write(2, 4, 0), write(7, 5, 3), readMap, ['action', roomAction('10,11', 1)]]);
 });
 
 test('invalid room IDs and a changed or unreadable local map cannot start another area', async () => {
   const { vacuum, calls, state } = await setup();
   for (const roomIds of [[], ['0'], ['256'], ['1.5'], ['invalid']]) {
-    await assert.rejects(vacuum.startRoomCleaning(roomIds, { mapId: '42' }), /room/i);
+    await assert.rejects(vacuum.startRoomCleaning(roomIds, { rooms: selectedRooms(roomIds) }), /room/i);
   }
+  const rooms = selectedRooms(['10']);
+  await assert.rejects(vacuum.startRoomCleaning(['10', '11'], { rooms }), /map/i);
+  await assert.rejects(vacuum.startRoomCleaning(['10', '11'], {
+    rooms: [...rooms, ...selectedRooms(['11'], '43')]
+  }), /map/i);
   for (const mapId of [43, undefined]) {
     state.mapId = mapId;
-    await assert.rejects(vacuum.startRoomCleaning(['10'], { mapId: '42' }), /map/i);
+    await assert.rejects(vacuum.startRoomCleaning(['10'], { rooms }), /map/i);
   }
   assert.equal(calls.some(([method]) => method !== 'get_properties'), false);
+});
+
+test('rejects a map change while applying the room cleaning settings', async () => {
+  const { vacuum, miot, calls, state } = await setup();
+  const send = miot.miioProtocol.send;
+  miot.miioProtocol.send = async (ip, method, params) => {
+    const response = await send(ip, method, params);
+    if (method === 'set_properties') state.mapId = 43;
+    return response;
+  };
+
+  await assert.rejects(vacuum.startRoomCleaning(['10'], { rooms: selectedRooms(['10']) }), /map/i);
+  assert.deepEqual(calls.filter(([method]) => method !== 'get_properties'), [write(2, 4, 0)]);
+});
+
+test('room actions do not fall back to MiCloud after the last local read', async () => {
+  const selection = { roomIds: ['10'], mapId: '42' };
+  const scenarios = [
+    { status: 1, reads: 2, run: vacuum => vacuum.startRoomCleaning(['10'], { rooms: selectedRooms(['10']) }) },
+    { status: 5, reads: 1, run: vacuum => vacuum.pauseCleaning(selection) },
+    { status: 2, reads: 1, run: vacuum => vacuum.resumeCleaning(selection) }
+  ];
+
+  for (const { status, reads, run } of scenarios) {
+    const { vacuum, miot, calls, state } = await setup();
+    state.status = status;
+    let readsRemaining = reads;
+    miot.isConnectedToCloud = () => true;
+    const cloudActions = [];
+    miot.miCloud = { miotAction: async params => { cloudActions.push(params); return { code: 0 }; } };
+    const send = miot.miioProtocol.send;
+    miot.miioProtocol.send = async (ip, method, params) => {
+      const response = await send(ip, method, params);
+      if (method === 'get_properties' && --readsRemaining === 0) miot.localConnected = false;
+      return response;
+    };
+
+    await assert.rejects(run(vacuum), /not connected locally/i);
+    assert.deepEqual(cloudActions, []);
+    assert.equal(calls.some(([method]) => method === 'action'), false);
+  }
 });
 
 test('global and selected pause use typed local operation 2 instead of Stop', async () => {
@@ -108,7 +156,7 @@ test('dock and identify use their native commands and local command failures pro
     if (args[1] === 'action') throw new Error('Local action failed');
     return send(...args);
   };
-  await assert.rejects(vacuum.startRoomCleaning(['10'], { mapId: '42' }), /Local action failed/);
+  await assert.rejects(vacuum.startRoomCleaning(['10'], { rooms: selectedRooms(['10']) }), /Local action failed/);
   assert.deepEqual(calls.filter(([method]) => method !== 'get_properties'), [write(2, 4, 0)]);
 });
 
@@ -142,7 +190,7 @@ test('cloud-only whole-home commands use the inherited path and room commands re
 
   await vacuum.pauseCleaning();
   await vacuum.resumeCleaning({ vacuum: false, mop: true, water: 2 });
-  await assert.rejects(vacuum.startRoomCleaning(['10'], { mapId: '42' }), /not connected locally/i);
+  await assert.rejects(vacuum.startRoomCleaning(['10'], { rooms: selectedRooms(['10']) }), /not connected locally/i);
   await assert.rejects(vacuum.pauseCleaning({ roomIds: ['10'], mapId: '42' }), /not connected locally/i);
   await assert.rejects(vacuum.resumeCleaning({ roomIds: ['10'], mapId: '42' }), /not connected locally/i);
   assert.deepEqual(calls, [
@@ -160,6 +208,10 @@ test('v18 reports charging and keeps actual faults visible', async () => {
   }
   assert.equal(vacuum.getOperationalStateFlags().isFullyCharged, true);
   assert.equal(vacuum.getMatterBatteryState().batChargeState, 2);
+  vacuum.statusProp().updateInternalValue(1);
+  assert.equal(vacuum.getOperationalStateFlags().isFullyCharged, false);
+  assert.equal(vacuum.getOperationalStateFlags().hasFault, false);
+  vacuum.statusProp().updateInternalValue(4);
   vacuum.faultProp().updateInternalValue(999);
   assert.equal(vacuum.getMatterBatteryState().batChargeState, 1);
   assert.equal(vacuum.getOperationalStateFlags().hasFault, true);

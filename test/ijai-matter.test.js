@@ -54,7 +54,7 @@ test('v18 publishes its modes and passes selected room context to start, pause a
   await wrapper.handlePause();
   await wrapper.handleResume();
   assert.deepEqual(state.calls[0], ['rooms', ['10'], {
-    vacuum: true, mop: false, suction: 3, mapId: '42',
+    vacuum: true, mop: false, suction: 3,
     rooms: [{ areaId: 10, vendorId: '10', mapId: '42', name: 'Kitchen', areaType: 0 }]
   }]);
   assert.deepEqual(state.calls[1], ['pause', { roomIds: ['10'], mapId: '42' }]);
@@ -87,7 +87,9 @@ test('manual rooms work without discovery and reject unknown Matter areas', asyn
   });
   device.discoverRooms = async () => { throw Error('Cloud unavailable'); };
   assert.equal(wrapper._shouldDiscoverRooms(), false);
-  await assert.rejects(wrapper.handleSelectAreas({ newAreas: [99] }), /not known/i);
+  for (const invalidArea of [99, null, undefined]) {
+    await assert.rejects(wrapper.handleSelectAreas({ newAreas: [invalidArea] }), /not known/i);
+  }
   assert.deepEqual(state.calls, []);
   await wrapper.handleSelectAreas({ newAreas: [11] });
   await wrapper.handleRunModeChange(1);
@@ -95,7 +97,7 @@ test('manual rooms work without discovery and reject unknown Matter areas', asyn
   await wrapper.handleResume();
   assert.deepEqual(state.calls.map(call => call[0]), ['rooms', 'pause', 'resume']);
   assert.deepEqual(state.calls[0], ['rooms', ['11'], {
-    vacuum: true, mop: false, mapId: '42',
+    vacuum: true, mop: false,
     rooms: [{ areaId: 11, vendorId: '11', mapId: '42', name: 'Study', areaType: 0 }]
   }]);
 });
@@ -136,6 +138,24 @@ test('failed Matter updates remain retryable', async () => {
   api.matter.updateAccessoryState = update;
   await wrapper._updateClusterState('rvcOperationalState', { operationalState: 1 });
   assert.equal(wrapper.accessory.clusters.rvcOperationalState.operationalState, 1);
+});
+
+test('overlapping Matter writes preserve unrelated cluster fields', async () => {
+  const { wrapper, api } = await setup();
+  let finishSelection;
+  const selectionPending = new Promise(resolve => { finishSelection = resolve; });
+  api.matter.updateAccessoryState = async (_id, _cluster, values) => {
+    if (values.selectedAreas) await selectionPending;
+  };
+
+  const select = wrapper._updateClusterState('serviceArea', { selectedAreas: [10] });
+  const supportedAreas = [{ areaId: 10, mapId: 42 }];
+  await wrapper._updateClusterState('serviceArea', { supportedAreas });
+  finishSelection();
+  await select;
+
+  assert.deepEqual(wrapper.accessory.clusters.serviceArea.selectedAreas, [10]);
+  assert.deepEqual(wrapper.accessory.clusters.serviceArea.supportedAreas, supportedAreas);
 });
 
 test('a later poll retries a Matter write that was dispatched but not applied', async () => {

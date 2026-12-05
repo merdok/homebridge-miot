@@ -62,7 +62,7 @@ When a robot is removed or its identity changes, the plugin moves its orphaned e
 
 #### IJAI v18 Matter rooms
 
-Use a local MIOT connection with `matterConnection: "local"` to start, pause and resume selected-room cleaning. To find rooms automatically, enable **Allow MiCloud map discovery** and set the MiCloud country to your Xiaomi Home region. The robot's local room list can be incomplete, so discovery reads the uploaded map for the active floor.
+Selected-room start, pause and resume require a local MIOT connection. Set `matterConnection` to `"local"` to require LAN control. `"auto"` also works when the robot connects locally. To find rooms automatically, enable **Allow MiCloud map discovery** and set the MiCloud country to your Xiaomi Home region. The robot's local room list can be incomplete, so discovery reads the uploaded map for the active floor.
 
 For manual setup, disable room discovery and add `matterRooms` entries with the map segment `id` (1 to 255), the active `mapId` and an optional `name`. Refresh discovery or update these entries after editing rooms on a map. See the [IJAI v18 protocol references](ijai-v18-references.md).
 
