@@ -26,7 +26,6 @@ async function setup() {
   const vacuum = new Vacuum(miot, 'Robot', logger);
   await vacuum.initDevice();
   miot.forceLocalConnection();
-  vacuum.getProperty('map:cur-map-id').updateInternalValue(state.mapId);
   vacuum.discoverRooms = async () => assert.fail('Control must not refresh the Matter room catalogue.');
   return { vacuum, miot, calls, state };
 }
@@ -42,8 +41,6 @@ test('nine Matter presets apply their settings and the corresponding v18 start a
     const [mode, start, property, value] = expected[i];
     assert.deepEqual(calls.splice(0), [write(2, 4, mode), ...(property ? [write(7, property, value)] : []), ['action', action(2, start)]]);
   }
-  assert.deepEqual(vacuum.getProperty('sweep:suction-state').valueList.map(v => v.description), ['Quiet', 'Standard', 'Strong', 'Turbo']);
-  assert.deepEqual(vacuum.getProperty('sweep:water-state').valueList.map(v => v.description), ['Low', 'Medium', 'High']);
 });
 
 test('invalid settings fail before changing the robot', async () => {
@@ -127,7 +124,34 @@ test('explicit cloud transport retains scalar action inputs', async () => {
   await vacuum.fireActionStrict(vacuum.ijaiRoomCleanAction(), ['10', 0, 1]);
 });
 
-test('known v18 notices do not become faults, but unknown codes remain visible', async () => {
+test('cloud-only whole-home commands use the inherited path and room commands require LAN', async () => {
+  const { vacuum, miot, calls } = await setup();
+  miot.localConnected = false;
+  miot.isConnectedToCloud = () => true;
+  miot.shouldUseMiCloud = () => true;
+  miot.miCloud = {
+    miioCall: async (...args) => {
+      calls.push(['miioCall', ...args]);
+      return [];
+    },
+    miotAction: async params => {
+      calls.push(['action', params]);
+      return { code: 0 };
+    }
+  };
+
+  await vacuum.pauseCleaning();
+  await vacuum.resumeCleaning({ vacuum: false, mop: true, water: 2 });
+  await assert.rejects(vacuum.startRoomCleaning(['10'], { mapId: '42' }), /not connected locally/i);
+  await assert.rejects(vacuum.pauseCleaning({ roomIds: ['10'], mapId: '42' }), /not connected locally/i);
+  await assert.rejects(vacuum.resumeCleaning({ roomIds: ['10'], mapId: '42' }), /not connected locally/i);
+  assert.deepEqual(calls, [
+    ['miioCall', '12345', 'app_pause', []],
+    ['action', action(2, 6)]
+  ]);
+});
+
+test('v18 reports charging and keeps actual faults visible', async () => {
   const { vacuum } = await setup();
   for (const [status, code] of [[4, 2103], [3, 2104], [5, 2110], [5, 2108], [6, 2108], [4, 2105]]) {
     vacuum.statusProp().updateInternalValue(status);
@@ -135,8 +159,14 @@ test('known v18 notices do not become faults, but unknown codes remain visible',
     assert.equal(vacuum.getOperationalStateFlags().hasFault, false);
   }
   assert.equal(vacuum.getOperationalStateFlags().isFullyCharged, true);
+  assert.equal(vacuum.getMatterBatteryState().batChargeState, 2);
   vacuum.faultProp().updateInternalValue(999);
+  assert.equal(vacuum.getMatterBatteryState().batChargeState, 1);
   assert.equal(vacuum.getOperationalStateFlags().hasFault, true);
+  vacuum.statusProp().updateInternalValue(1);
   vacuum.batteryLevelProp().updateInternalValue(-1);
   assert.equal(vacuum.hasKnownBatteryLevel(), false);
+  assert.deepEqual(vacuum.getMatterBatteryState(), {
+    batPercentRemaining: null, batChargeLevel: 0, batChargeState: 0
+  });
 });

@@ -6,17 +6,18 @@ const path = require('node:path');
 const MatterAccessory = require('../lib/modules/robotcleaner/RobotCleanerMatterAccessory.js');
 const logger = { info() {}, debug() {}, warn() {} };
 
-async function setup(options = {}, restored = null, config = {}) {
-  const state = { mapId: '42', flags: {}, rooms: [{ id: '10', name: 'Kitchen', mapId: '42' }], calls: [] };
+async function setup(options = {}, restored = null, config = {}, usesRoomContext = true) {
+  const state = { flags: {}, rooms: [{ id: '10', name: 'Kitchen', mapId: '42' }], calls: [] };
   const device = {
-    getModel: () => 'ijai.vacuum.v18', getType: () => 'RobotCleaner',
+    getModel: () => usesRoomContext ? 'ijai.vacuum.v18' : 'generic.vacuum', getType: () => 'RobotCleaner',
+    usesMatterRoomContext: () => usesRoomContext,
     getMiotDevice: () => ({ getDeviceId: () => '42' }),
     supportsMopCleaning: () => true, supportsCombinedCleaning: () => true,
     supportsRoomCleaning: () => true, supportsRoomDiscovery: () => true, supportsIdentify: () => false,
     isConnected: () => true, isLocallyConnected: () => true, isReachable: async () => true,
     isVacuumWorking: () => !!state.flags.isWorking, getOperationalStateFlags: () => state.flags,
     hasKnownBatteryLevel: () => true, getBatteryLevel: () => 80,
-    _getCurrentMapId: () => state.mapId, discoverRooms: async () => state.rooms,
+    discoverRooms: async () => state.rooms,
     startCleaning: async args => state.calls.push(['start', args]),
     startRoomCleaning: async (...args) => state.calls.push(['rooms', ...args]),
     pauseCleaning: async args => state.calls.push(['pause', args]),
@@ -115,16 +116,44 @@ test('paused jobs retain their mode and room selection', async () => {
   assert.deepEqual(wrapper.selectedAreaIds, [10]);
 });
 
-test('failed Matter updates remain retryable and battery includes charge state', async () => {
-  const { wrapper, state, api } = await setup();
+test('failed Matter updates remain retryable', async () => {
+  const { wrapper, api } = await setup();
   const update = api.matter.updateAccessoryState;
   api.matter.updateAccessoryState = async () => { throw Error('temporary failure'); };
   await assert.rejects(wrapper._updateClusterState('rvcOperationalState', { operationalState: 1 }));
   assert.equal(wrapper.accessory.clusters.rvcOperationalState.operationalState, 0);
   api.matter.updateAccessoryState = update;
   await wrapper._updateClusterState('rvcOperationalState', { operationalState: 1 });
-  state.flags = { isCharging: true };
-  assert.equal(wrapper._getBatteryState().batChargeState, 1);
-  state.flags.isFullyCharged = true;
-  assert.equal(wrapper._getBatteryState().batChargeState, 2);
+  assert.equal(wrapper.accessory.clusters.rvcOperationalState.operationalState, 1);
+});
+
+test('a later poll retries a Matter write that was dispatched but not applied', async () => {
+  const { wrapper, api, state } = await setup();
+  const endpoint = { supportedMaps: [], supportedAreas: [], selectedAreas: [] };
+  let serviceAreaUpdates = 0;
+  api.matter.getAccessoryState = async (_id, cluster) => cluster === 'serviceArea' ? endpoint : undefined;
+  api.matter.updateAccessoryState = async (_id, cluster, attributes) => {
+    if (cluster === 'serviceArea' && ++serviceAreaUpdates > 1) Object.assign(endpoint, attributes);
+  };
+
+  await wrapper._refreshDiscoveredRooms();
+  assert.equal(endpoint.supportedAreas.length, 0);
+  await wrapper._syncMatterState();
+  assert.equal(endpoint.supportedAreas.length, state.rooms.length);
+  await wrapper._syncMatterState();
+  assert.equal(serviceAreaUpdates, 2);
+});
+
+test('other models can change a paused room selection and retain default battery attributes', async () => {
+  const { wrapper, state } = await setup({}, null, { selectedAreaIds: [99] }, false);
+  state.flags.isPaused = true;
+  await wrapper._refreshDiscoveredRooms();
+  await wrapper.handleSelectAreas({ newAreas: [10] });
+  await wrapper.handleCleanModeChange(4);
+  await wrapper.handlePause();
+
+  assert.deepEqual(wrapper.selectedAreaIds, [10]);
+  assert.deepEqual(state.calls, [['pause', undefined]]);
+  assert.deepEqual(wrapper.accessory.clusters.serviceArea.progress, []);
+  assert.equal(wrapper.accessory.clusters.powerSource.batChargeState, undefined);
 });

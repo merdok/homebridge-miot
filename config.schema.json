@@ -240,7 +240,7 @@
             },
             "matterRoomDiscovery": {
               "title": "Matter room discovery",
-              "description": "Robot Cleaner only. Automatically discovers room and area IDs for the Matter ServiceArea cluster. Uses local MIOT unless the MiCloud map fallback is explicitly enabled.",
+              "description": "Robot Cleaner only. Automatically discovers room and area IDs for the Matter ServiceArea cluster. Uses the discovery methods supported by the model. MiCloud map downloads require the separate option.",
               "type": "string",
               "enum": [
                 "auto",
@@ -255,7 +255,7 @@
             },
             "matterRoomDiscoveryMiCloud": {
               "title": "Allow MiCloud map discovery",
-              "description": "Robot Cleaner only. Allows automatic discovery to download Dreame or IJAI v18 saved maps with the configured MiCloud credentials or cached session. Only rooms from the current map are exposed. Set the MiCloud country to the region used in Xiaomi Home. IJAI v18 also uses MiCloud for room commands and pause.",
+              "description": "Robot Cleaner only. Allows automatic discovery to download Dreame or IJAI v18 saved maps with the configured MiCloud credentials or cached session. Only rooms from the current map are exposed. Set the MiCloud country to the region used in Xiaomi Home. Robot control stays on the selected connection.",
               "type": "boolean",
               "default": false,
               "required": false

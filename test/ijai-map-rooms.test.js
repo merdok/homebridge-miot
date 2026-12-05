@@ -75,7 +75,7 @@ function fixture() {
       : property.siid === 7 ? `[0,"${identity.wifiSn};${identity.ownerId}"]`
       : property.piid === 5 ? identity.wifiSn : '' }));
   };
-  return { state, cloud, readLocal, discover: () => getIjaiRooms(cloud, identity.deviceId, readLocal, '42') };
+  return { state, cloud, readLocal, discover: () => getIjaiRooms(cloud, identity.deviceId, readLocal) };
 }
 
 test('uses the standard downloader and newest active map, with login and owner IDs kept distinct', async () => {
