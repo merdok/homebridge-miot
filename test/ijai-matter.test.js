@@ -3,14 +3,16 @@ const test = require('node:test');
 const fs = require('node:fs/promises');
 const os = require('node:os');
 const path = require('node:path');
-const MatterAccessory = require('../lib/modules/robotcleaner/RobotCleanerMatterAccessory.js');
+const MatterAccessoryFactory = require('../lib/factories/MatterAccessoryFactory.js');
+const RobotCleanerMatterAccessory = require('../lib/modules/robotcleaner/RobotCleanerMatterAccessory.js');
+const IjaiV18MatterAccessory = require('../lib/modules/robotcleaner/devices/IjaiV18MatterAccessory.js');
+const IjaiVacuumV18 = require('../lib/modules/robotcleaner/devices/ijai.vacuum.v18.js');
 const logger = { info() {}, debug() {}, warn() {} };
 
-async function setup(options = {}, restored = null, config = {}, usesRoomContext = true) {
+async function setup(options = {}, restored = null, config = {}, model = 'ijai.vacuum.v18') {
   const state = { flags: {}, rooms: [{ id: '10', name: 'Kitchen', mapId: '42' }], calls: [] };
   const device = {
-    getModel: () => usesRoomContext ? 'ijai.vacuum.v18' : 'generic.vacuum', getType: () => 'RobotCleaner',
-    usesMatterRoomContext: () => usesRoomContext,
+    getModel: () => model, getType: () => 'RobotCleaner',
     getMiotDevice: () => ({ getDeviceId: () => '42' }),
     supportsMopCleaning: () => true, supportsCombinedCleaning: () => true,
     supportsRoomCleaning: () => true, supportsRoomDiscovery: () => true, supportsIdentify: () => false,
@@ -21,23 +23,30 @@ async function setup(options = {}, restored = null, config = {}, usesRoomContext
     startCleaning: async args => state.calls.push(['start', args]),
     startRoomCleaning: async (...args) => state.calls.push(['rooms', ...args]),
     pauseCleaning: async args => state.calls.push(['pause', args]),
-    resumeCleaning: async args => state.calls.push(['resume', args]), goHome: async () => state.calls.push(['dock']),
-    getMatterCleaningPresets: () => [
+    resumeCleaning: async args => state.calls.push(['resume', args]), goHome: async () => state.calls.push(['dock'])
+  };
+  if (model === 'ijai.vacuum.v18') {
+    device.getMatterAccessoryClass = IjaiVacuumV18.prototype.getMatterAccessoryClass;
+    device.getMatterBatteryState = () => ({ batPercentRemaining: 160, batChargeLevel: 0, batChargeState: 3 });
+    device.getMatterCleaningPresets = () => [
       { mode: 0, label: 'Vacuum', modeTags: [{ value: 16385 }], options: { vacuum: true, mop: false } },
       { mode: 4, label: 'Max Vacuum', modeTags: [{ value: 16385 }, { value: 7 }], options: { vacuum: true, mop: false, suction: 3 } }
-    ]
-  };
+    ];
+  }
   const updates = [];
   const api = { matter: { deviceTypes: { RoboticVacuumCleaner: {} },
     updateAccessoryState: async (_id, cluster, values) => updates.push([cluster, values]) } };
-  const wrapper = new MatterAccessory('Robot', device, 'test-vacuum', config, api, logger, {}, restored, options);
-  await wrapper.init();
+  const wrapper = await MatterAccessoryFactory.createMatterAccessory(
+    'Robot', device, 'test-vacuum', config, api, logger, {}, restored, options
+  );
   return { wrapper, state, device, updates, api };
 }
 
 test('v18 publishes its modes and passes selected room context to start, pause and resume', async () => {
   const { wrapper, state } = await setup();
+  assert.equal(wrapper.constructor, IjaiV18MatterAccessory);
   assert.deepEqual(wrapper.accessory.clusters.rvcCleanMode.supportedModes.map(m => m.mode), [0, 4]);
+  assert.equal(wrapper.accessory.clusters.powerSource.batChargeState, 3);
   await wrapper._refreshDiscoveredRooms();
   await wrapper.handleCleanModeChange(4);
   await wrapper.handleSelectAreas({ newAreas: [10] });
@@ -63,6 +72,8 @@ test('existing room cache restores mode and room selection after restart', async
   await first.wrapper.handleCleanModeChange(4);
   await first.wrapper.handleSelectAreas({ newAreas: [10] });
   const next = await setup(options, stale);
+  assert.equal(next.wrapper.getMatterAccessory(), stale);
+  assert.equal(next.wrapper.getMatterAccessory().UUID, 'test-vacuum');
   assert.equal(next.wrapper.currentCleanMode, 4);
   assert.deepEqual(next.wrapper.selectedAreaIds, [10]);
   await next.wrapper.handleRunModeChange(1);
@@ -145,13 +156,15 @@ test('a later poll retries a Matter write that was dispatched but not applied', 
 });
 
 test('other models can change a paused room selection and retain default battery attributes', async () => {
-  const { wrapper, state } = await setup({}, null, { selectedAreaIds: [99] }, false);
+  const { wrapper, state } = await setup({}, null, { selectedAreaIds: [99] }, 'generic.vacuum');
+  assert.equal(wrapper.constructor, RobotCleanerMatterAccessory);
   state.flags.isPaused = true;
   await wrapper._refreshDiscoveredRooms();
   await wrapper.handleSelectAreas({ newAreas: [10] });
-  await wrapper.handleCleanModeChange(4);
+  await wrapper.handleCleanModeChange(1);
   await wrapper.handlePause();
 
+  assert.equal(wrapper.currentCleanMode, 1);
   assert.deepEqual(wrapper.selectedAreaIds, [10]);
   assert.deepEqual(state.calls, [['pause', undefined]]);
   assert.deepEqual(wrapper.accessory.clusters.serviceArea.progress, []);
