@@ -6,6 +6,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 ### Added
+- Added support for the Xiaomi Smart Graphene Heater (xiaomi.heater.nb1), with native power, mode, target temperature, swing and the other exposed controls. Thanks @benjamin5896 for the request.
 - Added an opt-in `detailedControls` option for the Xiaomi Smart Air Purifier 4 Compact (xiaomi.airp.cpa4) that brings back Auto and Favorite mode switches and adds Display Dim / Display Bright switches, so a specific mode or screen brightness can be used in HomeKit automations and scenes.
 
 ### Fixed
