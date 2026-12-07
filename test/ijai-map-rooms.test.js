@@ -117,3 +117,23 @@ test('rejects conflicting uploads and an active map change during download', asy
   };
   await assert.rejects(discover(), /map.*changed|active map/i);
 });
+
+test('logs a debug hint when the map owner id cannot be parsed from the device report', async () => {
+  // wifiInfo without a trailing ;<ownerId>" segment -> regex misses -> fall back to login userId
+  const state = { mapId: '42', slots: [encrypt(map([], 42, 1)), encrypt(map([[10, 'Kitchen']], 42, 2))] };
+  const cloud = {
+    getServiceToken: () => ({ userId: '100' }),
+    getInterimFile: async objectName => state.slots[Number(objectName.at(-1))]
+  };
+  const readLocal = async (method, params) => {
+    if (method === 'miIO.info') return { mac: identity.mac };
+    return params.map(property => ({ ...property, code: 0, value: property.siid === 10 ? state.mapId
+      : property.siid === 7 ? `[0,"${identity.wifiSn}"]` // no ;ownerId segment
+      : property.piid === 5 ? identity.wifiSn : '' }));
+  };
+  const debugLines = [];
+  const logger = { debug: msg => debugLines.push(msg) };
+  // decryption will fail (owner id wrong), but that is caught upstream; we only assert the hint was logged
+  await getIjaiRooms(cloud, identity.deviceId, readLocal, logger).catch(() => {});
+  assert.ok(debugLines.some(line => /owner id/i.test(line)), 'a debug hint about the owner id fallback is logged');
+});
