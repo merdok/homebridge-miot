@@ -112,13 +112,15 @@ test('signed map downloads omit account cookies, bound file size and hide signed
   t.after(() => new Promise(resolve => server.close(resolve)));
   const cloud = new MiCloud(logger);
   const url = route => `http://127.0.0.1:${server.address().port}/${route}?signature=test-secret`;
-  cloud.request = async (endpoint, data) => {
-    assert.equal(endpoint, '/v2/home/get_interim_file_url');
-    assert.deepEqual(data, { obj_name: 'test/map' });
-    return { result: { url: url('map') } };
-  };
-  assert.equal((await cloud.getInterimFile('test/map')).toString(), 'test map bytes');
-  assert.equal(receivedCookie, undefined);
+  for (const [pro, endpoint] of [[false, 'get_interim_file_url'], [true, 'get_interim_file_url_pro']]) {
+    cloud.request = async (route, data) => {
+      assert.equal(route, '/v2/home/' + endpoint);
+      assert.deepEqual(data, { obj_name: 'test/map' });
+      return { result: { url: url('map') } };
+    };
+    assert.equal((await cloud.getInterimFile('test/map', pro)).toString(), 'test map bytes');
+    assert.equal(receivedCookie, undefined);
+  }
   for (const route of ['error', 'large']) {
     cloud.request = async () => ({ result: { url: url(route) } });
     await assert.rejects(cloud.getInterimFile('test/map'), error => {
@@ -128,4 +130,31 @@ test('signed map downloads omit account cookies, bound file size and hide signed
   }
   cloud.request = async () => ({ code: -38, result: null });
   await assert.rejects(cloud.getInterimFile('test/map'), /configured MiCloud country and session/);
+});
+
+test('IJAI metadata retries an expired session and keeps the configured region and transport', async t => {
+  const device = localDevice({ country: 'cn', username: 'user', password: 'password',
+    useCachedSession: true, unencryptedRequests: true });
+  const controlClient = device.miCloud;
+  const sessions = [];
+  t.mock.method(MiCloud.prototype, 'login', async function() {
+    this.setServiceToken({ ...token, serviceToken: 'fresh' });
+  });
+  device._saveReachabilitySession = async () => {};
+
+  const result = await device.withMiCloudSession(cloud => {
+    assert.equal(cloud.country, 'cn');
+    assert.equal(cloud.useUnencryptedRequests, true);
+    sessions.push(cloud.serviceToken);
+    if (cloud.serviceToken === token.serviceToken) throw new Error('expired session');
+    return 'map';
+  });
+  assert.equal(result, 'map');
+  assert.deepEqual(sessions, [token.serviceToken, 'fresh']);
+  assert.equal(MiCloud.prototype.login.mock.callCount(), 1);
+  assert.equal(device.miCloud, controlClient);
+  assert.equal(device.localConnected, true);
+
+  device.disableMiCloud();
+  await assert.rejects(device.withMiCloudSession(() => assert.fail('MiCloud is disabled')));
 });
