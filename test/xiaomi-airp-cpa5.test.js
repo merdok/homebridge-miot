@@ -7,6 +7,10 @@ const hap = require('hap-nodejs');
 const { IdentifierCache } = require('hap-nodejs/dist/lib/model/IdentifierCache');
 const plugin = require('../index.js');
 const MiotDevice = require('../lib/protocol/MiotDevice.js');
+const MiotSpecFetcher = require('../lib/protocol/MiotSpecFetcher.js');
+const DeviceFactory = require('../lib/factories/DeviceFactory.js');
+const AirPurifierDevice = require('../lib/modules/airpurifier/AirPurifierDevice.js');
+const XiaomiAirpCpa5 = require('../lib/modules/airpurifier/devices/xiaomi.airp.cpa5.js');
 const Events = require('../lib/constants/Events.js');
 
 const C = hap.Characteristic;
@@ -18,8 +22,8 @@ const PM25 = 'environment:pm2.5-density';
 const FILTER = 'filter:filter-life-level';
 const readNotify = ['read', 'notify'];
 const readWriteNotify = [...readNotify, 'write'];
-const spec = {
-  type: 'urn:miot-spec-v2:device:air-purifier:0000A007:xiaomi-cpa5:1:0000D050',
+const otherPurifierSpec = {
+  type: 'urn:miot-spec-v2:device:air-purifier:0000A007:example-airp:1',
   properties: {
     [POWER]: { siid: 2, piid: 1, format: 'bool', access: readWriteNotify },
     [MODE]: {
@@ -35,6 +39,8 @@ const spec = {
   },
 };
 
+const logger = { debug() {}, deepDebug() {}, info() {}, warn() {}, error(message) { assert.fail(message); } };
+
 async function fixture(t, model = MODEL) {
   const storage = await fs.mkdtemp(path.join(os.tmpdir(), 'miot-cpa5-test-'));
   t.after(() => fs.rm(storage, { recursive: true, force: true }));
@@ -43,16 +49,12 @@ async function fixture(t, model = MODEL) {
   let miot;
   let beforeWrite = async () => {};
   const setValue = (name, value) => miot.getProperty(name).updateInternalValue(value);
+  t.mock.method(MiotSpecFetcher, 'getLatestVersionForModel', async () => 1);
   t.mock.method(MiotDevice.prototype, 'identify', function () {
     miot = this;
     miot.localConnected = true;
     miot.miioProtocol.getDevice(miot.ip).deviceInfo = { model };
-    miot.setMiotSpec(spec);
-    setValue(POWER, true);
-    setValue(MODE, 2);
-    setValue(LEVEL, 0);
-    setValue(PM25, 12);
-    setValue(FILTER, 75);
+    if (model !== MODEL) miot.setMiotSpec(otherPurifierSpec);
     miot.setMiotProperties = async properties => {
       writes.push(...properties);
       await beforeWrite(properties);
@@ -69,7 +71,6 @@ async function fixture(t, model = MODEL) {
     ip: '192.0.2.5',
     token: '00'.repeat(16),
   };
-  const logger = { debug() {}, info() {}, warn() {}, error(message) { assert.fail(message); } };
   let platformClass;
   plugin({ hap, platformAccessory: hap.Accessory, registerPlatform(_plugin, _platform, ctor) { platformClass = ctor; } });
   const accessory = await new Promise(resolve => {
@@ -82,6 +83,11 @@ async function fixture(t, model = MODEL) {
     };
     new platformClass(logger, { devices: [config] }, api).initDevice(config);
   });
+  setValue(POWER, true);
+  setValue(MODE, 2);
+  setValue(LEVEL, 0);
+  setValue(PM25, 12);
+  setValue(FILTER, 75);
   const purifier = accessory.getService(hap.Service.AirPurifier);
   const bridge = new hap.Bridge('Test bridge', hap.uuid.generate('cpa5-test-bridge'));
   bridge.addBridgedAccessory(accessory);
@@ -104,6 +110,27 @@ async function fixture(t, model = MODEL) {
   };
 }
 
+test('DeviceFactory loads the bundled cpa5 definition without fetching a spec', async t => {
+  t.mock.method(MiotSpecFetcher, 'getLatestVersionForModel', async () => 1);
+  const miot = new MiotDevice('192.0.2.5', '00'.repeat(16), '123', MODEL, 'Purifier', logger);
+  t.mock.method(miot, 'fetchMiotSpec', () => assert.fail('cpa5 must use its bundled definition'));
+
+  const device = await DeviceFactory.createDevice(miot, '/nonexistent/', 'Purifier', false, logger);
+  assert.ok(device instanceof XiaomiAirpCpa5);
+  assert.ok(device instanceof AirPurifierDevice);
+  await device.initDevice();
+  assert.equal(miot.getMiotSpec(), null);
+
+  const fanLevel = device.getProperty(LEVEL);
+  assert.equal(fanLevel.getServiceId(), 9);
+  assert.equal(fanLevel.getId(), 1);
+  assert.ok(fanLevel.isReadable() && fanLevel.isWritable());
+  assert.deepEqual(fanLevel.getValueList().map(({ value }) => value), Array.from({ length: 15 }, (_, value) => value));
+  assert.deepEqual(fanLevel.getValueList()[0], { value: 0, description: '1 2' });
+  assert.equal(device.favoriteModeValue(), 2);
+  assert.ok(device.getAction('filter:reset-filter-life'));
+});
+
 test('the platform registers a native slider and preserves the existing purifier services', async t => {
   const { accessory, purifier, miot, writes, setCharacteristics } = await fixture(t);
   assert.equal(purifier.subtype, 'airPurifierService');
@@ -121,8 +148,10 @@ test('the platform registers a native slider and preserves the existing purifier
   await setCharacteristics([[C.RotationSpeed, 100]]);
   assert.equal(writes.length, 1);
   const switches = accessory.services.filter(service => service.UUID === hap.Service.Switch.UUID);
-  assert.deepEqual(switches.map(service => service.subtype), ['airPurifierModeService', 'airPurifierModeService1', 'airPurifierModeService2']);
-  await switches[2].getCharacteristic(C.On).handleSetRequest(true);
+  assert.ok(switches.some(service => service.subtype === 'airPurifierModeService2'));
+  assert.ok(switches.every(service => !service.subtype.startsWith(LEVEL)));
+  const manualStatus = await setCharacteristics([[C.TargetAirPurifierState, C.TargetAirPurifierState.MANUAL]]);
+  assert.equal(manualStatus[0].status, hap.HAPStatus.SUCCESS);
   assert.deepEqual(writes.at(-1), { did: '123', siid: 2, piid: 3, value: 2 });
   assert.equal(await purifier.getCharacteristic(C.TargetAirPurifierState).handleGetRequest(), C.TargetAirPurifierState.MANUAL);
 });
