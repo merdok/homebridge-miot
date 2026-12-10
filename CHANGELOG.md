@@ -6,7 +6,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 ### Added
-- Added a native HomeKit speed slider for the Xiaomi Smart Pet Care Air Purifier (xiaomi.airp.cpa5) in Manual mode.
+- Added a native HomeKit speed slider for the Xiaomi Smart Pet Care Air Purifier (xiaomi.airp.cpa5) in Manual mode. Thanks @Stealth-ip for the contribution.
 
 
 ## [2.3.0] - 2026-12-08
