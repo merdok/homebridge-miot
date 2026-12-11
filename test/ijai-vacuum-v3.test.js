@@ -2,6 +2,7 @@ const assert = require('node:assert/strict');
 const test = require('node:test');
 const MiotDevice = require('../lib/protocol/MiotDevice.js');
 const Vacuum = require('../lib/modules/robotcleaner/devices/ijai.vacuum.v3.js');
+const RobotCleanerMatterAccessory = require('../lib/modules/robotcleaner/RobotCleanerMatterAccessory.js');
 
 const logger = { info() {}, warn() {}, error() {}, debug() {}, deepDebug() {}, table() {} };
 const roomAction = (rooms, operation) => ['action', { did: '12345', siid: 7, aiid: 3, in: [
@@ -84,4 +85,27 @@ test('informational fault codes are not reported while the robot is active or do
   assert.equal(flagsFor(vacuum.statusChargingValue(), 2105).hasFault, false);
   assert.equal(flagsFor(vacuum.statusSweepingValue(), 2108).hasFault, false);
   assert.equal(flagsFor(vacuum.statusIdleValue(), 2108).hasFault, true);
+});
+
+test('the Matter battery charge state follows the charging status', async () => {
+  const { vacuum } = await setup();
+  const chargeStateFor = (status, battery) => {
+    vacuum.statusProp().updateInternalValue(status);
+    vacuum.batteryLevelProp().updateInternalValue(battery);
+    return vacuum.getMatterBatChargeState();
+  };
+  assert.equal(chargeStateFor(vacuum.statusChargingValue(), 80), 1);
+  assert.equal(chargeStateFor(vacuum.statusChargingValue(), 100), 2);
+  assert.equal(chargeStateFor(vacuum.statusSweepingValue(), 80), 3);
+});
+
+test('the Matter power source publishes the charge state only when the device provides it', () => {
+  const powerSourceFor = device => new RobotCleanerMatterAccessory('Robot', {
+    getModel: () => 'test.vacuum',
+    hasKnownBatteryLevel: () => true,
+    getBatteryLevel: () => 80,
+    ...device
+  }, 'test-robot', {}, { matter: { clusterNames: {} } }, logger)._buildPowerSourceCluster();
+  assert.equal(powerSourceFor({ getMatterBatChargeState: () => 1 }).batChargeState, 1);
+  assert.equal(powerSourceFor({}).batChargeState, undefined);
 });
