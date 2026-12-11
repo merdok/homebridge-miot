@@ -8,6 +8,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ### Added
 - Added a native HomeKit speed slider for the Xiaomi Smart Pet Care Air Purifier (xiaomi.airp.cpa5) in Manual mode. Thanks @Stealth-ip for the contribution.
 
+### Fixed
+- Fixed Matter room cleaning, pause and resume for the Mi Robot Vacuum-Mop 2 Pro (ijai.vacuum.v3). The robot ignores the generic room-sweep action and has no pause action, so the vendor `set-room-clean` action is now used for all three, sent with named inputs over LAN. Resume continues the last selected rooms.
+- Fixed Apple Home showing a fault for the Mi Robot Vacuum-Mop 2 Pro (ijai.vacuum.v3) while it was cleaning or charging. Its fault property also carries informational codes, which are now ignored while the robot is active or docked (same as ijai.vacuum.v1).
+- Fixed the Matter battery charge state of the Mi Robot Vacuum-Mop 2 Pro (ijai.vacuum.v3) always being reported as unknown. Robot cleaners can now provide it with `getMatterBatChargeState()`; other models are unchanged.
+
 
 ## [2.3.0] - 2026-12-08
 ### Added
