@@ -205,7 +205,7 @@ test('discovery fallback is reported once until a failure streak recovers', asyn
   t.mock.method(discovery, 'discoverAddress', async () => { throw new Error('timed out'); });
   const { device, infos, fail } = makeLocalDevice();
   device.localDiscovery = true;
-  const line = 'Local discovery did not find the device on this network; using the configured ip 192.0.2.1.';
+  const line = 'Local discovery did not find the device on this network; using the last known ip 192.0.2.1.';
   await device._connectToLocalDevice();
   device.localConnected = false;
   await device._connectToLocalDevice();
@@ -221,4 +221,37 @@ test('startup message no longer claims success', () => {
   const index = fs.readFileSync(path.join(__dirname, '..', 'index.js'), 'utf8');
   assert.ok(index.includes('Accessory ready. Connecting to the device...'));
   assert.ok(!index.includes('Everything looks good!'));
+});
+
+// ----- final review fixes -----
+
+test('a missing error or an error object without a message gives a readable reason', () => {
+  const a = makeDevice();
+  a.fail(undefined);
+  assert.match(a.warns()[0], /^Cannot connect to the device: unknown error\. /);
+  const b = makeDevice();
+  b.fail({ code: -5001 });
+  assert.match(b.warns()[0], /^Cannot connect to the device: \{"code":-5001\}\. /);
+});
+
+test('elapsed time uses a monotonic clock, not the wall clock', t => {
+  t.mock.method(performance, 'now', () => 1234);
+  t.mock.method(Date, 'now', () => 99999999);
+  const device = Object.create(MiotDevice.prototype);
+  assert.equal(device._now(), 1234);
+});
+
+test('the discovery fallback line names the last known ip', async t => {
+  t.mock.method(discovery, 'discoverAddress', async () => { throw new Error('timed out'); });
+  const { device, infos } = makeLocalDevice();
+  device.localDiscovery = true;
+  await device._connectToLocalDevice();
+  assert.ok(infos().includes('Local discovery did not find the device on this network; using the last known ip 192.0.2.1.'));
+});
+
+test('_formatDuration rounds before choosing the unit', () => {
+  const { device } = makeDevice();
+  assert.equal(device._formatDuration(59600), '1 min');
+  assert.equal(device._formatDuration(59 * 60 * 1000 + 50 * 1000), '1 h 0 min');
+  assert.equal(device._formatDuration(60 * 60 * 1000 + 59 * 60 * 1000 + 40 * 1000), '2 h 0 min');
 });
