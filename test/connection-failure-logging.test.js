@@ -123,3 +123,102 @@ test('device identify reports recovery after a successful connection', async () 
   await device._identifyDevice();
   assert.deepEqual(infos(), ['Connection restored after 1 failed attempt (30 s).']);
 });
+
+// ----- hints by failure phase, discovery fallback, startup message -----
+
+const fs = require('node:fs');
+const path = require('node:path');
+const discovery = require('../lib/protocol/MiioDiscovery.js');
+
+// Local connection stubs as in miio-discovery.test.js, on top of makeDevice().
+function makeLocalDevice() {
+  const ctx = makeDevice();
+  Object.assign(ctx.device, {
+    localDiscovery: false,
+    shouldUseMiCloud() { return false; },
+    isConnectedToLocalDevice() { return this.localConnected; },
+    async _localDeviceSetup() {},
+    miioProtocol: { updateDevice() {}, async handshake() {}, getDevice() { return { did: 123 }; } },
+    async _getLocalDeviceInfo() { return { model: 'xiaomi.airp.cpa4' }; }
+  });
+  return ctx;
+}
+
+async function connectError(device) {
+  try {
+    await device._connectToLocalDevice();
+  } catch (err) {
+    return err;
+  }
+  assert.fail('expected the connection to fail');
+}
+
+test('a handshake timeout is tagged and gets the network hint', async () => {
+  const { device, fail, warns } = makeLocalDevice();
+  device.miioProtocol.handshake = async () => { throw new Error('Could not connect to device, handshake timeout'); };
+  const err = await connectError(device);
+  assert.equal(err.miotConnectPhase, 'handshake');
+  fail(err);
+  assert.equal(warns()[0], 'Cannot connect to the device: Could not connect to device, handshake timeout. The device is not answering on UDP port 54321 — check the ip, that Homebridge and the device are on the same network, and firewall rules. Retrying every 40s.');
+});
+
+test('a failure after the handshake gets the token hint', async () => {
+  const { device, fail, warns } = makeLocalDevice();
+  device._getLocalDeviceInfo = async () => { throw new Error('Call to device timed out'); };
+  const err = await connectError(device);
+  assert.equal(err.miotConnectPhase, 'info');
+  fail(err);
+  assert.match(warns()[0], /The device answered but rejected the request — the token is probably wrong \(it changes when the device is re-paired or reset\)\. Retrying every 40s\.$/);
+});
+
+test('a different device at the address gets the identity hint', async () => {
+  const { device, fail, warns } = makeLocalDevice();
+  device.localDiscovery = true;
+  device.miioProtocol.getDevice = () => ({ did: 999 });
+  const original = discovery.discoverAddress;
+  discovery.discoverAddress = async () => '192.0.2.99';
+  try {
+    const err = await connectError(device);
+    assert.equal(err.miotConnectPhase, 'identity');
+    fail(err);
+  } finally {
+    discovery.discoverAddress = original;
+  }
+  assert.match(warns()[0], /Another device answered at this address — check the ip and deviceId\. Retrying every 40s\.$/);
+});
+
+test('MiCloud failures get the MiCloud hint', () => {
+  const { device, fail, warns } = makeDevice();
+  device.shouldUseMiCloud = () => true;
+  fail(new Error('Login failed'));
+  assert.equal(warns()[0], 'Cannot connect to the device: Login failed. Check the MiCloud credentials and country, and that the device is online in Xiaomi Home. Retrying every 40s.');
+});
+
+test('unknown local errors get no hint and no double space', () => {
+  const { device, fail, warns } = makeDevice();
+  device.shouldUseMiCloud = () => false;
+  fail(new Error('weird'));
+  assert.equal(warns()[0], 'Cannot connect to the device: weird. Retrying every 40s.');
+});
+
+test('discovery fallback is reported once until a failure streak recovers', async t => {
+  t.mock.method(discovery, 'discoverAddress', async () => { throw new Error('timed out'); });
+  const { device, infos, fail } = makeLocalDevice();
+  device.localDiscovery = true;
+  const line = 'Local discovery did not find the device on this network; using the configured ip 192.0.2.1.';
+  await device._connectToLocalDevice();
+  device.localConnected = false;
+  await device._connectToLocalDevice();
+  assert.equal(infos().filter(m => m === line).length, 1);
+  fail(new Error('Call to device timed out'));
+  device._reportConnectionRestored();
+  device.localConnected = false;
+  await device._connectToLocalDevice();
+  assert.equal(infos().filter(m => m === line).length, 2);
+});
+
+test('startup message no longer claims success', () => {
+  const index = fs.readFileSync(path.join(__dirname, '..', 'index.js'), 'utf8');
+  assert.ok(index.includes('Accessory ready. Connecting to the device...'));
+  assert.ok(!index.includes('Everything looks good!'));
+});

@@ -369,7 +369,7 @@ class miotDeviceController {
     }
 
     if (hasRegisteredAccessory && this.deviceEnabled) {
-      this.logger.info('Everything looks good! Initiating property polling!');
+      this.logger.info('Accessory ready. Connecting to the device...');
       this.miotDevice.startPropertyPolling();
     } else if (hasRegisteredAccessory) {
       this.logger.warn('Device disabled, property polling will not be initiated! Please enable the device in the config.');

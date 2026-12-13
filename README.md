@@ -424,5 +424,18 @@ miot test <ip> -t <token>
 
 If the connection test will succeed then your ip and token are correct!
 
+##### Device does not connect
+When the plugin cannot connect to a device it logs `Cannot connect to the device: ...` with a hint, repeats a reminder every 10 minutes while it keeps failing, and logs `Connection restored ...` once it connects. Meanwhile HomeKit shows the device as **No Response**.
+
+- `handshake timeout` means the device did not answer at all on UDP port 54321. The token is not checked yet at this point, so check the ip and the network first.
+- A timeout after a successful handshake usually means the token is wrong. The token changes when the device is re-paired in Mi Home or reset.
+
+Devices on another subnet or VLAN: many Xiaomi devices do not answer miIO requests that come from a different subnet, even when the router forwards them and ping works. If Homebridge and the device are on different networks (for example a separate IoT network), you can:
+- put the device on the same network as Homebridge;
+- add a NAT (masquerade) rule on the router for traffic from Homebridge to the device, so the request reaches the device from an address on its own network, and allow UDP port 54321 in the firewall;
+- connect through the MiCloud instead with `forceMiCloud` (requires internet and the MiCloud credentials).
+
+`localDiscovery` only searches the network Homebridge is on, so it cannot find a device on another subnet.
+
 ## Special thanks
 [HAP-NodeJS](https://github.com/KhaosT/HAP-NodeJS) & [homebridge](https://github.com/nfarina/homebridge) - for making this possible.
