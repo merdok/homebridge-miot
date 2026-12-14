@@ -3,6 +3,7 @@ const chalk = require('chalk');
 const MiioProtocolHelper = require('../../lib/tools/MiioProtocolHelper');
 const MiioSubscription = require('../../lib/protocol/MiioSubscription');
 const MiotSpecFetcher = require('../../lib/protocol/MiotSpecFetcher');
+const LanChecks = require('../utils/lan-checks');
 
 const PROBE_TIMEOUT_MS = 5000;
 const KEEP_ALIVE_MS = 30000;
@@ -61,22 +62,7 @@ exports.handler = async argv => {
   let keepAlive = null;
   let stopping = false;
 
-  // Probe replies are plain 32-byte packets, so watch the raw socket for them.
-  let probeWaiter = null;
-  protocol._socket.on('message', (msg, rinfo) => {
-    if (rinfo.address !== ip || !probeWaiter) return;
-    const reply = MiioSubscription.parseProbeReply(msg);
-    if (reply) {
-      probeWaiter(reply);
-      probeWaiter = null;
-    }
-  });
-
-  const probe = () => new Promise(resolve => {
-    const timer = setTimeout(() => { probeWaiter = null; resolve(null); }, PROBE_TIMEOUT_MS);
-    probeWaiter = reply => { clearTimeout(timer); resolve(reply); };
-    protocol._socketSend(MiioSubscription.buildIdentityProbe(virtualDid), ip).catch(() => {});
-  });
+  const probe = () => LanChecks.probe(protocol, ip, virtualDid, PROBE_TIMEOUT_MS);
 
   const subscribe = async () => {
     const timestamp = Math.floor(Date.now() / 1000);

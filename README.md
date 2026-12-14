@@ -219,7 +219,7 @@ The deviceId is required for a MiCloud connection and for automatic local IP dis
 - `localDiscovery` [optional]
 Discover the current IP by numeric miIO device ID on startup and reconnection. Requires `deviceId`, the existing device token, and UDP port 54321 on the same broadcast network. Discovery uses no cloud requests; the plugin checks the device ID and authenticates the subsequent response before accepting a connection. Failed discovery falls back to the last address. Keep the saved `ip` unchanged: existing accessory identities can depend on it. This option does not change `stableId` or require re-pairing. **Default: false**
 - `localSubscribe` [optional]
-**Experimental.** Ask the device to push property changes and events over the local network, so HomeKit updates instantly instead of at the next poll. Only some devices support this: on startup the plugin checks the device and logs either `LAN push updates enabled.` or that the device does not support it, in which case nothing changes and polling continues as before. Polling always stays active as the fallback. Works with local connections only (not with `forceMiCloud`). You can check a device first with `miot subscribe`, see [LAN push updates](#lan-push-updates). **Default: false**
+**Experimental.** Ask the device to push property changes and events over the local network, so HomeKit updates instantly instead of at the next poll. Only some devices support this: on startup the plugin checks the device and logs either `LAN push updates enabled.` or that the device does not support it, in which case nothing changes and polling continues as before. Polling always stays active as the fallback. Works with local connections only (not with `forceMiCloud`). You can check a device first with `miot test`, see [LAN push updates](#lan-push-updates). **Default: false**
 - `stableId` [optional]
 Any unique value, for example the device MAC address (case does not matter). When set, the HomeKit accessory identity is derived from it instead of the token, ip and deviceId, so re-pairing the device in Mi Home, which issues a new token, keeps the accessory with its room, scenes and automations. Setting or changing it re-creates the accessory once. **Default: "" (not specified)**
 - `model` [optional]
@@ -384,7 +384,7 @@ Just type `miot` in the console to get a list of available options. Currently av
 - `miot get-prop` -> Get the specified property value from the device. Accepts property id in the format siid.piid
 - `miot set-prop` -> Set the value for the specified property. Accepts property id in the format siid.piid
 - `miot action` -> Execute an action on the device. Accepts action id in the format siid.aiid
-- `miot test` -> Test connection to a device
+- `miot test` -> Test the connection to a device, and check whether it can be controlled over LAN (local MIoT) and supports LAN push updates
 - `miot subscribe` -> Experimental: check whether a device supports LAN push updates and print the property changes and events it pushes
 - `miot tokens` -> Store and show tokens for specific devices
 - `miot cloud` -> Connect to the MiCloud, execute commands, list devices and get specific device info
@@ -445,6 +445,10 @@ miot test <ip> -t <token>
 
 If the connection test will succeed then your ip and token are correct!
 
+The command then runs two more checks:
+- **Local MIoT:** it reads a few properties over LAN. If that fails, the device can probably only be controlled through the MiCloud: add your MiCloud credentials and set `forceMiCloud`. It also tells you when homebridge-miot already marks the model as MiCloud only (then the MiCloud is used automatically), or when a model marked as MiCloud only works locally after all; please report that in an issue.
+- **LAN push updates:** it checks whether the device accepts a LAN subscription (and removes it again right away), so you know whether `localSubscribe` will work. Use `--no-spec` to skip fetching the device spec; the local MIoT check then only reads property 2.1.
+
 ##### Device does not connect
 When the plugin cannot connect to a device it logs `Cannot connect to the device: ...` with a hint, repeats a reminder every 10 minutes while it keeps failing, and logs `Connection restored ...` once it connects. Meanwhile HomeKit shows the device as **No Response**.
 
@@ -461,7 +465,7 @@ Devices on another subnet or VLAN: many Xiaomi devices do not answer miIO reques
 ##### LAN push updates
 With `localSubscribe` the plugin subscribes to the device over the local network. Supported devices then push every property change (made on the device, in Mi Home or by the plugin) and their MIoT events, and HomeKit updates instantly. The subscription is renewed automatically when the device reboots. Polling keeps running, so nothing is lost if a push goes missing.
 
-To check whether a device supports it before enabling the option:
+To check whether a device supports it before enabling the option, run `miot test <ip> -t <token>` (see [Connection test](#connection-test)). To see what the device actually pushes:
 ```
 miot subscribe <ip> -t <token>
 ```
