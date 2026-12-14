@@ -76,6 +76,7 @@ test('the test properties are the first readable ones from the spec, or 2.1 with
   };
   assert.deepEqual(LanChecks.testProperties(spec, 42), [{ did: '42', siid: 2, piid: 1 }, { did: '42', siid: 3, piid: 1 }]);
   assert.deepEqual(LanChecks.testProperties(null, 42), [{ did: '42', siid: 2, piid: 1 }]);
+  assert.deepEqual(LanChecks.testProperties(null, undefined), [{ siid: 2, piid: 1 }], 'no "undefined" did');
   const many = { properties: Object.fromEntries([...Array(9)].map((_, i) => [`p${i}`, { siid: 2, piid: i + 1, access: ['read'] }])) };
   assert.equal(LanChecks.testProperties(many, 42).length, 5);
 });
@@ -109,10 +110,21 @@ test('a refused or timed out subscription is reported as such', async () => {
 
 test('no answer to the probe is reported, and probes from other addresses are ignored', async () => {
   const protocol = stubProtocol({ probe: null });
-  protocol._socketSend = async () => setImmediate(() => protocol.emit('probe', '192.0.2.99', probeReply()));
+  let probes = 0;
+  protocol._socketSend = async () => { probes++; setImmediate(() => protocol.emit('probe', '192.0.2.99', probeReply())); };
   const result = await LanChecks.checkLanSubscribe(protocol, IP, { probeTimeoutMs: 30 });
   assert.equal(result.status, 'no-answer');
+  assert.equal(probes, 2, 'probed twice before giving up');
   assert.equal(protocol.listenerCount('probe'), 0);
+});
+
+test('a lost probe is sent again', async () => {
+  const protocol = stubProtocol({ answers: { 'miIO.sub': () => ({ code: 0 }), 'miIO.unsub': () => ({ code: 0 }) } });
+  let probes = 0;
+  protocol._socketSend = async (buffer, ip) => { if (++probes > 1) setImmediate(() => protocol.emit('probe', ip, probeReply())); };
+  const result = await LanChecks.checkLanSubscribe(protocol, IP, { probeTimeoutMs: 30 });
+  assert.equal(result.status, 'supported');
+  assert.equal(probes, 2);
 });
 
 test('the bundled device class tells whether a model is MiCloud only', () => {
@@ -122,11 +134,12 @@ test('the bundled device class tells whether a model is MiCloud only', () => {
   assert.equal(LanChecks.findBundledDeviceClass(undefined), null);
 });
 
-function deviceStub({ model = 'zhimi.fan.za5', handshakeError = null, ...options } = {}) {
+function deviceStub({ model = 'zhimi.fan.za5', handshakeError = null, infoDid = '4242', ...options } = {}) {
   const protocol = stubProtocol(options);
   protocol.updateDevice = (ip, data) => { protocol.token = data.token; };
   protocol.handshake = async () => { if (handshakeError) throw handshakeError; return true; };
-  protocol.getInfo = async () => ({ model, did: '4242' });
+  protocol.getInfo = async () => (infoDid === null ? { model } : { model, did: infoDid });
+  protocol.getDevice = () => ({ did: 777 });
   return protocol;
 }
 const okProps = { get_properties: params => params.map(p => ({ ...p, code: 0, value: 1 })) };
@@ -179,4 +192,12 @@ test('the device test uses the spec properties when a spec fetcher is given, and
   const failing = await LanChecks.runDeviceTest(protocol, IP, 'tok', { fetchSpec: async () => { throw new Error('offline'); } });
   assert.deepEqual(requested, [{ did: '4242', siid: 2, piid: 1 }]);
   assert.deepEqual(levels(failing, 'miot'), ['warn', 'success']);
+});
+
+test('without a did in miIO.info the device test uses the did from the handshake (zhimi.airp.cpa4)', async () => {
+  let requested = null;
+  const protocol = deviceStub({ infoDid: null, answers: { get_properties: params => { requested = params; return params.map(p => ({ ...p, code: 0, value: 1 })); }, ...subOk } });
+  const result = await LanChecks.runDeviceTest(protocol, IP, 'tok');
+  assert.deepEqual(requested, [{ did: '777', siid: 2, piid: 1 }]);
+  assert.deepEqual(levels(result, 'miot'), ['success']);
 });
