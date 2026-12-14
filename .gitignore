@@ -1,0 +1,11 @@
+# dependencies (installed with npm install)
+node_modules/
+# no lockfile is committed: users install the plugin from npm, which ignores it
+package-lock.json
+
+# npm
+*.tgz
+npm-debug.log*
+
+# macOS
+.DS_Store

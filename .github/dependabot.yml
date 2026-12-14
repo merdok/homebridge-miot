@@ -1,0 +1,13 @@
+# Opens pull requests when the GitHub Actions used in .github/workflows get new
+# versions (like checkout and setup-node moving off Node 20). The Tests workflow
+# checks every such pull request.
+version: 2
+updates:
+  - package-ecosystem: github-actions
+    directory: /
+    schedule:
+      interval: weekly
+    groups:
+      # one pull request for all action updates of a week, not one per action
+      actions:
+        patterns: ["*"]
