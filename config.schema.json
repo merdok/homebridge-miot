@@ -113,6 +113,13 @@
               "default": false,
               "required": false
             },
+            "localSubscribe": {
+              "title": "LAN push updates (experimental)",
+              "description": "Ask the device to push property changes and events over the local network, so HomeKit updates instantly instead of at the next poll. Only some devices support it; others keep using polling. Polling always stays active. Local connections only. Xiaomi notes that other local controllers on the network (for example a Xiaomi smart speaker) may interfere.",
+              "type": "boolean",
+              "default": false,
+              "required": false
+            },
             "token": {
               "title": "Device token",
               "description": "The token of the device.",
@@ -722,6 +729,7 @@
         "devices[].token",
         "devices[].deviceId",
         "devices[].localDiscovery",
+        "devices[].localSubscribe",
         {
           "key": "devices[]",
           "type": "fieldset",

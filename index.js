@@ -244,7 +244,12 @@ class miotDeviceController {
 
     this.miotDevice = new MiotDevice(this.ip, this.token, deviceId, model, this.name, this.logger);
     this.miotDevice.setLocalDiscovery(this.config.localDiscovery);
+    this.miotDevice.setLocalSubscribe(this.config.localSubscribe);
     this.miotDevice.setPollingInterval(this.pollingInterval);
+    if (this.config.localSubscribe === true && this.api && typeof this.api.on === 'function') {
+      // ask the device to stop pushing to us when Homebridge stops (best effort)
+      this.api.on('shutdown', () => this.miotDevice && this.miotDevice.stopLocalSubscription());
+    }
     this.miotDevice.setMiCloudConfig(this.miCloudConfig);
 
     this.miotDevice.on(Events.MIOT_DEVICE_IDENTIFIED, async (miotDevice) => {

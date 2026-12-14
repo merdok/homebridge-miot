@@ -218,6 +218,8 @@ The token of your device.
 The deviceId is required for a MiCloud connection and for automatic local IP discovery. If neither is used and it is not specified, an attempt will be made to retrieve it from a local connection to the device. **Default: "" (not specified)**
 - `localDiscovery` [optional]
 Discover the current IP by numeric miIO device ID on startup and reconnection. Requires `deviceId`, the existing device token, and UDP port 54321 on the same broadcast network. Discovery uses no cloud requests; the plugin checks the device ID and authenticates the subsequent response before accepting a connection. Failed discovery falls back to the last address. Keep the saved `ip` unchanged: existing accessory identities can depend on it. This option does not change `stableId` or require re-pairing. **Default: false**
+- `localSubscribe` [optional]
+**Experimental.** Ask the device to push property changes and events over the local network, so HomeKit updates instantly instead of at the next poll. Only some devices support this: on startup the plugin checks the device and logs either `LAN push updates enabled.` or that the device does not support it, in which case nothing changes and polling continues as before. Polling always stays active as the fallback. Works with local connections only (not with `forceMiCloud`). You can check a device first with `miot subscribe`, see [LAN push updates](#lan-push-updates). **Default: false**
 - `stableId` [optional]
 Any unique value, for example the device MAC address (case does not matter). When set, the HomeKit accessory identity is derived from it instead of the token, ip and deviceId, so re-pairing the device in Mi Home, which issues a new token, keeps the accessory with its room, scenes and automations. Setting or changing it re-creates the accessory once. **Default: "" (not specified)**
 - `model` [optional]
@@ -361,10 +363,11 @@ Example:
 The plugin also offers a command line interface to control your devices directly from the command line.  
 Just type `miot` in the console to get a list of available options. Currently available are:
 - `miot send` -> Send a RAW command over your local network to the device
-- `miot get-prop` -> Get the specified property value from the device. Accepts property id in the format siid:piid
-- `miot set-prop` -> Set the value for the specified property. Accepts property id in the format siid:piid
-- `miot action` -> Execute an action on the device. Accepts action id in the format siid:aiid
+- `miot get-prop` -> Get the specified property value from the device. Accepts property id in the format siid.piid
+- `miot set-prop` -> Set the value for the specified property. Accepts property id in the format siid.piid
+- `miot action` -> Execute an action on the device. Accepts action id in the format siid.aiid
 - `miot test` -> Test connection to a device
+- `miot subscribe` -> Experimental: check whether a device supports LAN push updates and print the property changes and events it pushes
 - `miot tokens` -> Store and show tokens for specific devices
 - `miot cloud` -> Connect to the MiCloud, execute commands, list devices and get specific device info
 - `miot fetch-metadata` -> Fetch device metadata for the specified model
@@ -436,6 +439,17 @@ Devices on another subnet or VLAN: many Xiaomi devices do not answer miIO reques
 - connect through the MiCloud instead with `forceMiCloud` (requires internet and the MiCloud credentials).
 
 `localDiscovery` only searches the network Homebridge is on, so it cannot find a device on another subnet.
+
+##### LAN push updates
+With `localSubscribe` the plugin subscribes to the device over the local network. Supported devices then push every property change (made on the device, in Mi Home or by the plugin) and their MIoT events, and HomeKit updates instantly. The subscription is renewed automatically when the device reboots. Polling keeps running, so nothing is lost if a push goes missing.
+
+To check whether a device supports it before enabling the option:
+```
+miot subscribe <ip> -t <token>
+```
+It reports whether the device advertises LAN subscriptions, subscribes, and prints the pushes for a few minutes. Change something on the device while it runs.
+
+Known results: `zhimi.fan.za5` works; `xiaomi.airp.cpa4` does not support it. Xiaomi notes that some devices made before 2020 don't support LAN subscriptions, and that other local controllers on the network (for example a Xiaomi smart speaker with a screen) may interfere.
 
 ## Special thanks
 [HAP-NodeJS](https://github.com/KhaosT/HAP-NodeJS) & [homebridge](https://github.com/nfarina/homebridge) - for making this possible.
