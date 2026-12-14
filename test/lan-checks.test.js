@@ -39,19 +39,36 @@ function stubProtocol({ answers = {}, probe = probeReply() } = {}) {
 
 const rejectWith = (message, code) => () => { throw Object.assign(new Error(message), { code }); };
 
-test('local MIoT works when at least one property is read', async () => {
-  const protocol = stubProtocol({ answers: { get_properties: params => params.map((p, i) => ({ ...p, code: i === 0 ? -4001 : 0, value: 1 })) } });
-  const result = await LanChecks.checkLocalMiot(protocol, IP, [{ siid: 2, piid: 1 }, { siid: 2, piid: 2 }]);
+// a device that, like zhimi.airp.cpa4, ignores requests with more than maxPerRequest properties
+function propertyDevice({ maxPerRequest = 3, codes = {} } = {}) {
+  const requests = [];
+  const protocol = stubProtocol({
+    answers: {
+      get_properties: params => {
+        requests.push(params);
+        if (params.length > maxPerRequest) throw Object.assign(new Error('Call to device timed out'), { code: 'timeout' });
+        return params.map(p => ({ ...p, code: codes[`${p.siid}.${p.piid}`] || 0, value: 1 }));
+      }
+    }
+  });
+  return { protocol, requests };
+}
+const fiveProps = [1, 2, 3, 4, 5].map(piid => ({ siid: 2, piid }));
+
+test('local MIoT reads one property per request and stops at the first value', async () => {
+  const { protocol, requests } = propertyDevice({ maxPerRequest: 1, codes: { '2.1': -4001 } });
+  const result = await LanChecks.checkLocalMiot(protocol, IP, fiveProps);
   assert.equal(result.status, 'ok');
-  assert.equal(result.read, 1);
-  assert.equal(result.requested, 2);
+  assert.deepEqual(result.value, { siid: 2, piid: 2, code: 0, value: 1 });
+  assert.deepEqual(requests, [[{ siid: 2, piid: 1 }], [{ siid: 2, piid: 2 }]]);
 });
 
 test('local MIoT fails when every property returns an error code', async () => {
-  const protocol = stubProtocol({ answers: { get_properties: params => params.map(p => ({ ...p, code: -4004 })) } });
-  const result = await LanChecks.checkLocalMiot(protocol, IP, [{ siid: 2, piid: 1 }]);
+  const { protocol, requests } = propertyDevice({ codes: { '2.1': -4004, '2.2': -4004 } });
+  const result = await LanChecks.checkLocalMiot(protocol, IP, fiveProps.slice(0, 2));
   assert.equal(result.status, 'prop-errors');
   assert.match(result.detail, /-4004/);
+  assert.equal(requests.length, 2);
 });
 
 test('a device without get_properties is reported as not MIoT', async () => {
@@ -200,4 +217,18 @@ test('without a did in miIO.info the device test uses the did from the handshake
   const result = await LanChecks.runDeviceTest(protocol, IP, 'tok');
   assert.deepEqual(requested, [{ did: '777', siid: 2, piid: 1 }]);
   assert.deepEqual(levels(result, 'miot'), ['success']);
+});
+
+test('a device that drops requests with more than 3 properties (zhimi.airp.cpa4) still passes the local MIoT check', async () => {
+  const spec = { properties: Object.fromEntries(fiveProps.map((p, i) => [`p${i}`, { ...p, access: ['read'] }])) };
+  const { protocol, requests } = propertyDevice({ maxPerRequest: 3 });
+  protocol.updateDevice = () => {};
+  protocol.handshake = async () => true;
+  protocol.getInfo = async () => ({ model: 'zhimi.airp.cpa4' });
+  protocol.getDevice = () => ({ did: 532650759 });
+  const original = protocol.send;
+  protocol.send = (ip, method, params, options) => (method.startsWith('miIO.') ? Promise.resolve({ code: 0 }) : original(ip, method, params, options));
+  const result = await LanChecks.runDeviceTest(protocol, IP, 'tok', { fetchSpec: async () => spec });
+  assert.deepEqual(levels(result, 'miot'), ['success']);
+  assert.ok(requests.every(request => request.length === 1), 'one property per request');
 });
