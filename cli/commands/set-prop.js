@@ -57,7 +57,7 @@ exports.handler = async argv => {
     process.exit(0);
   }
 
-  if (!value) {
+  if (value === undefined || value === '') {
     log.error(`Missing value!`);
     process.exit(0);
   }
@@ -67,7 +67,8 @@ exports.handler = async argv => {
   const propRequest = {};
   propRequest.siid = parseInt(propIdStr.split('.')[0]);
   propRequest.piid = parseInt(propIdStr.split('.')[1]);
-  propRequest.value = value;
+  // The argument parser passes true/false as strings, but MIoT bool properties need real booleans.
+  propRequest.value = value === 'true' ? true : value === 'false' ? false : value;
 
   const requestParams = [];
   requestParams.push(propRequest);
@@ -77,7 +78,13 @@ exports.handler = async argv => {
     await MiioProtocolHelper.connect(ip, tokenToUse);
     log.info(`Device found! Setting property value: ${chalk.cyan.bold(propId)} to ${chalk.blueBright.bold(value)}`);
     const res = await MiioProtocolHelper.send(ip, "set_properties", requestParams, retries, timeout, debug);
-    log.success(`Successfully set property value!`);
+    // The device answers with a code per property; only 0 means the value was accepted.
+    const code = Array.isArray(res) && res[0] ? res[0].code : undefined;
+    if (code === 0) {
+      log.success(`Successfully set property value!`);
+    } else {
+      log.error(`The device did not accept the value. Response: ${JSON.stringify(res)}`);
+    }
   } catch (err) {
     log.error(err.message);
   }
