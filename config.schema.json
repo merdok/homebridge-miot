@@ -371,13 +371,13 @@
             },
             "customAccessory": {
               "title": "Use custom accessory",
-              "description": "Creates a custom empty accessory for the device which can be manually populated with services. Requires actionButtons, propertyControl or propertyMonitor to be set.",
+              "description": "Creates a custom empty accessory for the device which can be manually populated with services. Requires actionButtons, propertyControl, propertyMonitor or eventTriggers to be set.",
               "type": "boolean",
               "required": false
             },
             "onlyMainService": {
               "title": "Show only the main accessory service",
-              "description": "Only the main accessory service will be created without any additional services. Useful when wanting to have a clean layout. actionButtons, propertyControl or propertyMonitor can be used to manually add services.",
+              "description": "Only the main accessory service will be created without any additional services. Useful when wanting to have a clean layout. actionButtons, propertyControl, propertyMonitor or eventTriggers can be used to manually add services.",
               "type": "boolean",
               "required": false
             },
@@ -564,6 +564,40 @@
                   },
                   "linkedPropertyValue": {
                     "title": "linked property value",
+                    "type": "string",
+                    "required": false
+                  }
+                }
+              },
+              "required": false
+            },
+            "eventTriggers": {
+              "title": "Event triggers",
+              "description": "HomeKit buttons that fire when the device pushes an event or a property value, for use as automation triggers. Requires LAN push updates (localSubscribe).",
+              "type": "array",
+              "items": {
+                "type": "object",
+                "properties": {
+                  "event": {
+                    "title": "event",
+                    "description": "Event name or id (siid.eiid). Use either an event, or a property and a value.",
+                    "type": "string",
+                    "required": false
+                  },
+                  "property": {
+                    "title": "property",
+                    "description": "Property name or id (siid.piid).",
+                    "type": "string",
+                    "required": false
+                  },
+                  "value": {
+                    "title": "value",
+                    "description": "Fire when the property is pushed with this value.",
+                    "type": "string",
+                    "required": false
+                  },
+                  "name": {
+                    "title": "name",
                     "type": "string",
                     "required": false
                   }
@@ -892,6 +926,20 @@
                     "devices[].propertyMonitor[].valueOperator",
                     "devices[].propertyMonitor[].linkedProperty",
                     "devices[].propertyMonitor[].linkedPropertyValue"
+                  ]
+                },
+                {
+                  "key": "devices[].eventTriggers",
+                  "description": "Configure event triggers (HomeKit buttons fired by pushed events or property values). Requires LAN push updates. For details check README.",
+                  "buttonText": "Add event trigger",
+                  "type": "fieldset",
+                  "expandable": true,
+                  "expanded": false,
+                  "items": [
+                    "devices[].eventTriggers[].event",
+                    "devices[].eventTriggers[].property",
+                    "devices[].eventTriggers[].value",
+                    "devices[].eventTriggers[].name"
                   ]
                 }
               ],

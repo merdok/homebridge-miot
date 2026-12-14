@@ -247,9 +247,9 @@ Robot Cleaner only. Selects `auto`, `local`, or `cloud`. Auto tries local MIOT f
 - `matterHomeKitDockSwitch` [optional]
 Robot Cleaner only. Adds a momentary HomeKit **Return to Dock** switch alongside a Matter robot so Apple Home automations and Shortcuts can send it home. The Homebridge bridge must also be paired with Apple Home. **Default: false**
 - `customAccessory` [optional]
-Creates a custom empty accessory for the device which can be manually populated with services. Requires ***actionButtons***, ***propertyControl*** or ***propertyMonitor*** to be set. **Default: false**
+Creates a custom empty accessory for the device which can be manually populated with services. Requires ***actionButtons***, ***propertyControl***, ***propertyMonitor*** or ***eventTriggers*** to be set. **Default: false**
 - `onlyMainService` [optional]
-Only the main accessory service will be created without any additional services. Useful when wanting to have a clean layout. ***actionButtons***, ***propertyControl*** or ***propertyMonitor*** can be used to manually add services. **Default: false**
+Only the main accessory service will be created without any additional services. Useful when wanting to have a clean layout. ***actionButtons***, ***propertyControl***, ***propertyMonitor*** or ***eventTriggers*** can be used to manually add services. **Default: false**
 - `buzzerControl` [optional]
 Whether the buzzer service is enabled. This allows to turn on/off the device buzzer/alarm. **Default: true**
 - `ledControl` [optional]
@@ -302,6 +302,23 @@ Allows to monitor any properties of your device. **Default: "" (not specified)**
     - *valueOperator* - [optional] defines the operator which should be used when comparing the value to the property value. Only takes effect when a value is set. Possible values *equal*, *less*, *greater*, *lessOrEqual*, *greaterOrEqual*, *contains*. **Default: "equal"**
     - *linkedProperty* - [optional] linked property used for status checking- Useful when monitor should only be possible when for example the device is on
     - *linkedPropertyValue* - [optional] the value of the linked property
+- `eventTriggers` [optional]
+**Experimental.** Creates HomeKit buttons (stateless programmable switches) that fire when the device pushes an event or a property value. Use them as triggers in Home automations, for example "when the fan's power button is pressed". Requires `localSubscribe` and a device that supports LAN push updates. **Default: "" (not specified)**
+  - Set an array of objects. An object can have the following properties:
+    - *event* - [optional] the event name or id (siid.eiid). The button fires each time the device pushes this event
+    - *property* - [optional] the property name or id (siid.piid). Use together with *value*
+    - *value* - [optional] the button fires each time the device pushes the property with this value, also when the value did not change (for example the same physical button pressed twice)
+    - *name* - [optional] the name of the button
+  - Each object needs either an *event*, or a *property* and a *value*
+  - Example for `zhimi.fan.za5`:
+    ```json
+    "eventTriggers": [
+      { "event": "custom-service:childlock-trigger", "name": "Child lock pressed" },
+      { "property": "custom-service:button-press", "value": "1", "name": "Power button" },
+      { "property": "custom-service:button-press", "value": "2", "name": "Swing button" }
+    ]
+    ```
+  - Tip: Xiaomi's descriptions of what triggers an event are often only in the Chinese spec texts. `miot subscribe` shows which events and values a device actually pushes
 
 #### Some device types also have some specific configuration fields. Please have a look at the device type page to check whether there are any available under the [docs](https://github.com/merdok/homebridge-miot/tree/main/docs).
 
@@ -448,6 +465,8 @@ To check whether a device supports it before enabling the option:
 miot subscribe <ip> -t <token>
 ```
 It reports whether the device advertises LAN subscriptions, subscribes, and prints the pushes for a few minutes. Change something on the device while it runs.
+
+Pushed events and property values can also fire HomeKit buttons for automations, see `eventTriggers`.
 
 Known results: `zhimi.fan.za5` works; `xiaomi.airp.cpa4` does not support it. Xiaomi notes that some devices made before 2020 don't support LAN subscriptions, and that other local controllers on the network (for example a Xiaomi smart speaker with a screen) may interfere.
 
