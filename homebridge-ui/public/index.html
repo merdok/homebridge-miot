@@ -13,6 +13,9 @@
         <button aria-controls="miCloudSession" aria-expanded="true" class="btn btn-primary" data-target="#miCloudSession" data-toggle="collapse">
           Cache MiCloud session
         </button>
+        <button aria-controls="deviceTestSection" aria-expanded="true" class="btn btn-primary" data-target="#deviceTestSection" data-toggle="collapse">
+          Test device
+        </button>
         <button aria-controls="deviceClassGeneratorSection" aria-expanded="true" class="btn btn-secondary" data-target="#deviceClassGeneratorSection" data-toggle="collapse">
           Generate device class
         </button>
@@ -156,6 +159,35 @@
             Device class successfully generated!
           </div>
         </div>
+      </div>
+    </div>
+
+    <!-- DEVICE TEST -->
+
+    <div aria-labelledby="deviceTest" class="collapse" data-parent="#accordion" id="deviceTestSection">
+      <div class="card-body">
+        <p class="text-white-50">Checks whether homebridge-miot can reach the device over the local network, whether the device can be controlled locally (local MIoT) or needs the MiCloud, and whether it supports LAN push updates (<code>localSubscribe</code>). Same as the <code>miot test</code> command.</p>
+        <form>
+          <div class="form-group">
+            <label for="deviceTestSelect">Configured device</label>
+            <select class="form-control" id="deviceTestSelect"></select>
+            <small class="form-text text-white-50">Pick a device from your config, or enter the ip and token below.</small>
+          </div>
+          <div class="form-row">
+            <div class="form-group col-md-6">
+              <label for="deviceTestIpInput">IP address</label>
+              <input class="form-control" id="deviceTestIpInput" type="text" placeholder="192.168.1.20">
+            </div>
+            <div class="form-group col-md-6">
+              <label for="deviceTestTokenInput">Token</label>
+              <input class="form-control" id="deviceTestTokenInput" type="password" placeholder="32 hex characters">
+            </div>
+          </div>
+          <div class="text-center">
+            <button class="btn btn-primary" id="runDeviceTest" type="button">Run test</button>
+          </div>
+        </form>
+        <div class="device-test-result mt-3" style="display: none"></div>
       </div>
     </div>
 
@@ -857,6 +889,67 @@
       } else {
         homebridge.toast.error('Please provide a device model', 'Error');
       }
+    });
+
+    // device test
+    function fillDeviceTestSelect() {
+      const select = $('#deviceTestSelect');
+      const devices = ((currentConfiguration && currentConfiguration.devices) || []).filter(device => device && device.ip && device.token);
+      select.empty();
+      select.append(`<option value="">${devices.length ? 'Select a device...' : 'No device with an ip and a token in the config'}</option>`);
+      devices.forEach((device, index) => {
+        select.append(`<option value="${index}">${escapeHtml(device.name || device.ip)} (${escapeHtml(device.ip)})</option>`);
+      });
+      select.data('devices', devices);
+    }
+
+    $('#deviceTestSection').on('show.bs.collapse', fillDeviceTestSelect);
+
+    $('#deviceTestSelect').on('change', function() {
+      const device = ($(this).data('devices') || [])[$(this).val()];
+      if (device) {
+        $('#deviceTestIpInput').val(device.ip);
+        $('#deviceTestTokenInput').val(device.token);
+      }
+    });
+
+    function showDeviceTestResult(steps) {
+      const levels = { success: 'alert-success', error: 'alert-danger', warn: 'alert-warning', info: 'alert-info' };
+      const titles = { connection: 'Connection', miot: 'Local MIoT', subscribe: 'LAN push updates' };
+      const container = $('.device-test-result').empty();
+      let lastCheck = null;
+      steps.forEach(({ check, level, text }) => {
+        if (check !== lastCheck) {
+          container.append(`<h6 class="mt-3">${escapeHtml(titles[check] || check)}</h6>`);
+          lastCheck = check;
+        }
+        container.append(`<div class="alert ${levels[level] || 'alert-info'} py-2 mb-2" role="alert">${escapeHtml(text)}</div>`);
+      });
+      container.show();
+    }
+
+    $('#runDeviceTest').on('click', function(e) {
+      e.preventDefault();
+      const btn = $(this);
+      const ip = $('#deviceTestIpInput').val().trim();
+      const token = $('#deviceTestTokenInput').val().trim();
+      if (!ip || !token) {
+        homebridge.toast.error('Please select a device or enter its ip and token.', 'Error');
+        return;
+      }
+      $('.device-test-result').hide();
+      btn.prop('disabled', true).html('<span class="spinner-border spinner-border-sm" role="status" aria-label="Loading"></span> Testing...');
+      homebridge.request('/test-device', { ip, token }).then(data => {
+        if (!data || data.success !== true) {
+          homebridge.toast.error((data && data.error) || 'The device test failed.', 'Error');
+        } else {
+          showDeviceTestResult(data.steps);
+        }
+      }).catch(err => {
+        homebridge.toast.error(err.message || String(err), 'Error');
+      }).finally(() => {
+        btn.prop('disabled', false).html('Run test');
+      });
     });
 
     // get device metadata

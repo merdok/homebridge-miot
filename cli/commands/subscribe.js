@@ -3,7 +3,7 @@ const chalk = require('chalk');
 const MiioProtocolHelper = require('../../lib/tools/MiioProtocolHelper');
 const MiioSubscription = require('../../lib/protocol/MiioSubscription');
 const MiotSpecFetcher = require('../../lib/protocol/MiotSpecFetcher');
-const LanChecks = require('../utils/lan-checks');
+const LanChecks = require('../../lib/tools/LanChecks');
 
 const PROBE_TIMEOUT_MS = 5000;
 const KEEP_ALIVE_MS = 30000;

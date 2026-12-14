@@ -6,6 +6,8 @@ const Errors = require("../lib/utils/Errors.js");
 const Constants = require('../lib/constants/Constants.js');
 const MiotSpecClassGenerator = require('../lib/tools/MiotSpecClassGenerator');
 const MiotSpecFetcher = require('../lib/protocol/MiotSpecFetcher');
+const MiioProtocol = require('../lib/protocol/MiioProtocol');
+const LanChecks = require('../lib/tools/LanChecks');
 const Logger = require("../lib/utils/Logger");
 const TimeUtils = require('../lib/utils/TimeUtils.js');
 const fs = require('fs').promises;
@@ -24,6 +26,7 @@ class UiServer extends HomebridgePluginUiServer {
     this.onRequest('/cache-last-micloud-session', this.cacheLastMiCloudSession.bind(this));
     this.onRequest('/get-cached-micloud-session', this.getCachedMiCloudSession.bind(this));
     this.onRequest('/get-matter-status', this.getMatterStatus.bind(this));
+    this.onRequest('/test-device', this.testDevice.bind(this));
 
     this.lastMiCloudSession = null;
 
@@ -162,6 +165,33 @@ class UiServer extends HomebridgePluginUiServer {
         success: false,
         error: err.message
       }
+    }
+  }
+
+  // Same checks as `miot test`: connection, local MIoT, and LAN push updates.
+  async testDevice(params = {}) {
+    const ip = String(params.ip || '').trim();
+    const token = String(params.token || '').trim();
+    if (!/^\d{1,3}(\.\d{1,3}){3}$/.test(ip)) {
+      return { success: false, error: 'Please specify the ip address of the device.' };
+    }
+    if (!/^[0-9a-fA-F]{32}$/.test(token)) {
+      return { success: false, error: 'Please specify the device token (32 hex characters).' };
+    }
+
+    // a separate socket per test, so a test never interferes with another one
+    const protocol = new MiioProtocol(new Logger());
+    try {
+      const result = await LanChecks.runDeviceTest(protocol, ip, token, {
+        retries: 1,
+        timeout: 5000,
+        fetchSpec: model => MiotSpecFetcher.fetchMiotSpecByModel(model, true)
+      });
+      return { success: true, ...result };
+    } catch (err) {
+      return { success: false, error: err.message };
+    } finally {
+      protocol.destroy();
     }
   }
 

@@ -445,6 +445,8 @@ miot test <ip> -t <token>
 
 If the connection test will succeed then your ip and token are correct!
 
+The same test is available in the Homebridge UI: open the plugin settings, click **Test device**, pick a configured device (or enter the ip and token) and click **Run test**.
+
 The command then runs two more checks:
 - **Local MIoT:** it reads a few properties over LAN. If that fails, the device can probably only be controlled through the MiCloud: add your MiCloud credentials and set `forceMiCloud`. It also tells you when homebridge-miot already marks the model as MiCloud only (then the MiCloud is used automatically), or when a model marked as MiCloud only works locally after all; please report that in an issue.
 - **LAN push updates:** it checks whether the device accepts a LAN subscription (and removes it again right away), so you know whether `localSubscribe` will work. Use `--no-spec` to skip fetching the device spec; the local MIoT check then only reads property 2.1.
@@ -465,7 +467,7 @@ Devices on another subnet or VLAN: many Xiaomi devices do not answer miIO reques
 ##### LAN push updates
 With `localSubscribe` the plugin subscribes to the device over the local network. Supported devices then push every property change (made on the device, in Mi Home or by the plugin) and their MIoT events, and HomeKit updates instantly. The subscription is renewed automatically when the device reboots. Polling keeps running, so nothing is lost if a push goes missing.
 
-To check whether a device supports it before enabling the option, run `miot test <ip> -t <token>` (see [Connection test](#connection-test)). To see what the device actually pushes:
+To check whether a device supports it before enabling the option, run `miot test <ip> -t <token>` or the **Test device** check in the plugin settings in the Homebridge UI (see [Connection test](#connection-test)). To see what the device actually pushes:
 ```
 miot subscribe <ip> -t <token>
 ```

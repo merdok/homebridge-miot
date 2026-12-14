@@ -1,7 +1,7 @@
 const assert = require('node:assert/strict');
 const test = require('node:test');
 const EventEmitter = require('events');
-const LanChecks = require('../cli/utils/lan-checks');
+const LanChecks = require('../lib/tools/LanChecks');
 
 const IP = '192.0.2.20';
 
@@ -120,4 +120,63 @@ test('the bundled device class tells whether a model is MiCloud only', () => {
   assert.deepEqual(LanChecks.findBundledDeviceClass('zhimi.fan.za5'), { module: 'fan', requiresMiCloud: false });
   assert.equal(LanChecks.findBundledDeviceClass('does.not.exist'), null);
   assert.equal(LanChecks.findBundledDeviceClass(undefined), null);
+});
+
+function deviceStub({ model = 'zhimi.fan.za5', handshakeError = null, ...options } = {}) {
+  const protocol = stubProtocol(options);
+  protocol.updateDevice = (ip, data) => { protocol.token = data.token; };
+  protocol.handshake = async () => { if (handshakeError) throw handshakeError; return true; };
+  protocol.getInfo = async () => ({ model, did: '4242' });
+  return protocol;
+}
+const okProps = { get_properties: params => params.map(p => ({ ...p, code: 0, value: 1 })) };
+const subOk = { 'miIO.sub': () => ({ code: 0 }), 'miIO.unsub': () => ({ code: 0 }) };
+const levels = (result, check) => result.steps.filter(s => s.check === check).map(s => s.level);
+
+test('the device test reports a working local device with LAN push support', async () => {
+  const protocol = deviceStub({ answers: { ...okProps, ...subOk } });
+  const result = await LanChecks.runDeviceTest(protocol, IP, 'tok');
+  assert.equal(result.connected, true);
+  assert.equal(protocol.token, 'tok');
+  assert.deepEqual(levels(result, 'connection'), ['success']);
+  assert.deepEqual(levels(result, 'miot'), ['success']);
+  assert.deepEqual(levels(result, 'subscribe'), ['success']);
+});
+
+test('the device test stops after a failed connection', async () => {
+  const protocol = deviceStub({ handshakeError: new Error('handshake timeout') });
+  const result = await LanChecks.runDeviceTest(protocol, IP, 'tok');
+  assert.equal(result.connected, false);
+  assert.deepEqual(result.steps.map(s => [s.check, s.level]), [['connection', 'error']]);
+  assert.match(result.steps[0].text, /handshake timeout/);
+  assert.deepEqual(protocol.calls, [], 'no further checks');
+});
+
+test('without local MIoT the device test points to MiCloud, and localSubscribe would have no effect', async () => {
+  const protocol = deviceStub({ answers: { get_properties: rejectWith('user ack timeout', -9999), ...subOk } });
+  const result = await LanChecks.runDeviceTest(protocol, IP, 'tok');
+  assert.deepEqual(levels(result, 'miot'), ['error', 'info']);
+  assert.match(result.steps.find(s => s.check === 'miot' && s.level === 'info').text, /forceMiCloud/);
+  const sub = result.steps.find(s => s.check === 'subscribe');
+  assert.equal(sub.level, 'info');
+  assert.match(sub.text, /no effect/);
+});
+
+test('the device test flags a model marked MiCloud only that works locally', async () => {
+  const protocol = deviceStub({ model: 'lumi.acpartner.v3', answers: { ...okProps, ...subOk } });
+  const result = await LanChecks.runDeviceTest(protocol, IP, 'tok');
+  assert.deepEqual(levels(result, 'miot'), ['success', 'warn']);
+  assert.match(result.steps.find(s => s.level === 'warn').text, /report this/);
+});
+
+test('the device test uses the spec properties when a spec fetcher is given, and survives a failing one', async () => {
+  const spec = { properties: { a: { siid: 3, piid: 4, access: ['read'] } } };
+  let requested = null;
+  const protocol = deviceStub({ answers: { get_properties: params => { requested = params; return params.map(p => ({ ...p, code: 0, value: 1 })); }, ...subOk } });
+  await LanChecks.runDeviceTest(protocol, IP, 'tok', { fetchSpec: async () => spec });
+  assert.deepEqual(requested, [{ did: '4242', siid: 3, piid: 4 }]);
+
+  const failing = await LanChecks.runDeviceTest(protocol, IP, 'tok', { fetchSpec: async () => { throw new Error('offline'); } });
+  assert.deepEqual(requested, [{ did: '4242', siid: 2, piid: 1 }]);
+  assert.deepEqual(levels(failing, 'miot'), ['warn', 'success']);
 });
