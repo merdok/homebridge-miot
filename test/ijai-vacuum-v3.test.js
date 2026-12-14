@@ -109,3 +109,34 @@ test('the Matter power source publishes the charge state only when the device pr
   assert.equal(powerSourceFor({ getMatterBatChargeState: () => 1 }).batChargeState, 1);
   assert.equal(powerSourceFor({}).batChargeState, undefined);
 });
+
+test('a room job is forgotten once the robot is back on the dock, so resume does not restart it', async () => {
+  const { vacuum, calls } = await setup();
+  const poll = status => {
+    vacuum.statusProp().updateInternalValue(status);
+    vacuum.allPropertiesUpdated();
+  };
+  await vacuum.startRoomCleaning(['16']);
+  poll(vacuum.statusChargingValue()); // still on the dock right after the start command
+  poll(vacuum.statusSweepingValue());
+  poll(vacuum.statusChargingValue()); // the room job finished and the robot docked on its own
+  calls.length = 0;
+  await vacuum.resumeCleaning(); // e.g. a whole-home job started from the Mi Home app and paused
+  assert.equal(actions(calls).length, 1);
+  assert.notEqual(actions(calls)[0][1].siid, 7);
+});
+
+test('a paused room job is still resumed after the status polls', async () => {
+  const { vacuum, calls } = await setup();
+  const poll = status => {
+    vacuum.statusProp().updateInternalValue(status);
+    vacuum.allPropertiesUpdated();
+  };
+  await vacuum.startRoomCleaning(['16']);
+  poll(vacuum.statusChargingValue());
+  poll(vacuum.statusSweepingValue());
+  await vacuum.pauseCleaning();
+  poll(vacuum.statusPausedValue());
+  await vacuum.resumeCleaning();
+  assert.deepEqual(actions(calls).slice(-1), [roomAction('16', 1)]);
+});
