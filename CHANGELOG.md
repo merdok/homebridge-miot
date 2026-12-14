@@ -10,7 +10,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Added clear warnings when a device cannot connect, with a hint based on where the connection failed (no answer on the network, a different device at the address, or a rejected token), a reminder every 10 minutes while it keeps failing, and a message when the connection is restored. Previously these failures were only visible in debug mode. Thanks @santiagosony for the contribution.
 
 ### Fixed
-- Fixed Matter room cleaning, pause and resume for the Mi Robot Vacuum-Mop 2 Pro (ijai.vacuum.v3). The robot ignores the generic room-sweep action and has no pause action, so the vendor `set-room-clean` action is now used for all three, sent with named inputs over LAN. Resume continues the last selected rooms.
+- Fixed Matter room cleaning, pause and resume for the Mi Robot Vacuum-Mop 2 Pro (ijai.vacuum.v3). The robot ignores the generic room-sweep action and has no pause action, so the vendor `set-room-clean` action is now used for all three, sent with named inputs over LAN. Resume continues the last selected rooms. Thanks @joannadal for the contribution.
 - Fixed Apple Home showing a fault for the Mi Robot Vacuum-Mop 2 Pro (ijai.vacuum.v3) while it was cleaning or charging. Its fault property also carries informational codes, which are now ignored while the robot is active or docked (same as ijai.vacuum.v1).
 - Fixed the Matter battery charge state of the Mi Robot Vacuum-Mop 2 Pro (ijai.vacuum.v3) always being reported as unknown. Robot cleaners can now provide it with `getMatterBatChargeState()`; other models are unchanged.
 
