@@ -67,13 +67,13 @@
   },
   "repository": {
     "type": "git",
-    "url": "https://github.com/merdok/homebridge-miot.git"
+    "url": "git+https://github.com/merdok/homebridge-miot.git"
   },
   "bugs": {
     "url": "https://github.com/merdok/homebridge-miot/issues"
   },
   "homepage": "https://github.com/merdok/homebridge-miot#readme",
   "bin": {
-    "miot": "./cli/index.js"
+    "miot": "cli/index.js"
   }
 }
