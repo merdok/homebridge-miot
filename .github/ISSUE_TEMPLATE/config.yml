@@ -1,0 +1,5 @@
+blank_issues_enabled: true
+contact_links:
+  - name: Questions and help
+    url: https://github.com/merdok/homebridge-miot/discussions
+    about: For questions about setting up or using the plugin, please ask in the Discussions.

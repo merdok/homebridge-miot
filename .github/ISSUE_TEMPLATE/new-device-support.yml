@@ -1,0 +1,52 @@
+name: New device support
+description: Ask for support of a specific device
+labels: [new device]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Even without dedicated support, many devices already work in a basic way: the plugin creates accessories from the device's MIoT spec. Please describe what already works and what is missing.
+  - type: input
+    id: model
+    attributes:
+      label: Device model
+      description: The unique model of your device.
+      placeholder: zhimi.fan.za5
+    validations:
+      required: true
+  - type: input
+    id: name
+    attributes:
+      label: Device name
+      description: The name the manufacturer uses for the device.
+      placeholder: Smartmi Standing Fan 3
+    validations:
+      required: true
+  - type: textarea
+    id: device-test
+    attributes:
+      label: Device test result
+      description: |
+        Run **Test device** in the plugin settings in the Homebridge UI, or `miot test <ip> -t <token>`, and paste the result. It shows whether the device can be controlled locally or needs the MiCloud, and whether it supports LAN push updates.
+      render: shell
+  - type: dropdown
+    id: micloud
+    attributes:
+      label: Does the device require a MiCloud connection?
+      description: The device test above answers this. Most devices released in 2020 or later do not require the MiCloud.
+      options:
+        - "No"
+        - "Yes"
+        - I don't know
+    validations:
+      required: true
+  - type: textarea
+    id: current
+    attributes:
+      label: What already works?
+      description: For example, can it be controlled with the automatically created accessory? What is missing?
+  - type: textarea
+    id: context
+    attributes:
+      label: Anything else?
+      description: Anything special about the device, links to the product page, screenshots.

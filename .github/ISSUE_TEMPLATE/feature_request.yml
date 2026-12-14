@@ -1,0 +1,26 @@
+name: Feature request
+description: Suggest an idea or an improvement
+labels: [enhancement]
+body:
+  - type: textarea
+    id: idea
+    attributes:
+      label: What is the idea or improvement?
+      description: A clear description of the idea, or of the problem it would solve.
+    validations:
+      required: true
+  - type: textarea
+    id: solution
+    attributes:
+      label: What would you like to happen?
+      description: How it should work, for example in the Home app.
+  - type: input
+    id: model
+    attributes:
+      label: Device model, if it is about a specific device
+      placeholder: zhimi.fan.za5
+  - type: textarea
+    id: context
+    attributes:
+      label: Anything else?
+      description: Screenshots or other details.

@@ -1,0 +1,80 @@
+name: Bug report
+description: Something does not work as expected
+labels: [bug]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Thanks for reporting! The details below help to find the cause quickly.
+  - type: input
+    id: model
+    attributes:
+      label: Device model
+      description: The unique model of your device, as shown in the log or by the Test device check.
+      placeholder: zhimi.fan.za5
+    validations:
+      required: true
+  - type: textarea
+    id: description
+    attributes:
+      label: What happens?
+      description: A clear description of the bug.
+    validations:
+      required: true
+  - type: textarea
+    id: expected
+    attributes:
+      label: What did you expect to happen?
+    validations:
+      required: true
+  - type: dropdown
+    id: connection
+    attributes:
+      label: How is the device connected?
+      options:
+        - Locally (LAN)
+        - Through the MiCloud (forceMiCloud or a device that requires it)
+        - I don't know
+    validations:
+      required: true
+  - type: textarea
+    id: device-test
+    attributes:
+      label: Device test result
+      description: |
+        Run **Test device** in the plugin settings in the Homebridge UI, or `miot test <ip> -t <token>`, and paste the result. It shows whether the device can be reached, can be controlled locally, and supports LAN push updates.
+      render: shell
+  - type: textarea
+    id: config
+    attributes:
+      label: Device config
+      description: The config.json entry of the device. **Remove the token and any MiCloud password first.**
+      render: json
+  - type: textarea
+    id: log
+    attributes:
+      label: Debug log
+      description: A log snippet from when the problem happens, ideally with `deepDebugLog` enabled for the device. Remove tokens and passwords.
+      render: shell
+  - type: input
+    id: plugin-version
+    attributes:
+      label: homebridge-miot version
+      placeholder: 2.4.1
+    validations:
+      required: true
+  - type: input
+    id: homebridge-version
+    attributes:
+      label: Homebridge and Homebridge UI version
+      placeholder: Homebridge 2.0.0, Homebridge UI 5.0.0
+  - type: input
+    id: node-version
+    attributes:
+      label: Node.js version
+      placeholder: 22.12.0
+  - type: textarea
+    id: context
+    attributes:
+      label: Anything else?
+      description: Screenshots or other details that help to explain the problem.
