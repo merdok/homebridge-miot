@@ -61,8 +61,6 @@ body:
     attributes:
       label: homebridge-miot version
       placeholder: 2.4.1
-    validations:
-      required: true
   - type: input
     id: homebridge-version
     attributes:
