@@ -6,6 +6,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 ### Changed
+- Requires Homebridge 1.8.5 or later, or Homebridge 2. Earlier Homebridge versions do not run on Node.js 22, which this plugin now needs.
 - Updated `@homebridge/plugin-ui-utils` (used by the plugin settings page in the Homebridge UI) from 0.0.19 to 2.3.1.
 
 
