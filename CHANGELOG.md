@@ -7,6 +7,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ## [Unreleased]
 ### Added
 - Added a native HomeKit speed slider for the Xiaomi Smart Pet Care Air Purifier (xiaomi.airp.cpa5) in Manual mode. Thanks @Stealth-ip for the contribution.
+- Added clear warnings when a device cannot connect, with a hint based on where the connection failed (no answer on the network, a different device at the address, or a rejected token), a reminder every 10 minutes while it keeps failing, and a message when the connection is restored. Previously these failures were only visible in debug mode. Thanks @santiagosony for the contribution.
 
 
 ## [2.3.0] - 2026-12-08

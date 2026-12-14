@@ -171,6 +171,34 @@ test('a failure after the handshake gets the token hint', async () => {
   assert.match(warns()[0], /The device answered but rejected the request — the token is probably wrong \(it changes when the device is re-paired or reset\)\. Retrying every 40s\.$/);
 });
 
+test('a timeout after a skipped handshake gets the network hint, not the token hint', async () => {
+  // handshake() resolves false when the device answered in the last 120 s, e.g. a
+  // reconnect shortly after a working device dropped off the network.
+  const { device, fail, warns } = makeLocalDevice();
+  device.miioProtocol.handshake = async () => false;
+  device._getLocalDeviceInfo = async () => { throw new Error('Call to device timed out'); };
+  const err = await connectError(device);
+  assert.equal(err.miotConnectPhase, 'unanswered');
+  fail(err);
+  assert.match(warns()[0], /The device is not answering on UDP port 54321/);
+  assert.doesNotMatch(warns()[0], /token/);
+});
+
+test('MiioProtocol.handshake resolves true when it ran and false when it was skipped', async () => {
+  const MiioProtocol = require('../lib/protocol/MiioProtocol.js');
+  const protocol = new MiioProtocol({ debug() {}, deepDebug() {} });
+  try {
+    protocol._handshake = async () => {};
+    const performed = protocol.handshake('192.0.2.1');
+    protocol._onHandshake('192.0.2.1');
+    assert.equal(await performed, true);
+    protocol.getDevice('192.0.2.1')._serverStampTime = Date.now();
+    assert.equal(await protocol.handshake('192.0.2.1'), false);
+  } finally {
+    protocol.destroy();
+  }
+});
+
 test('a different device at the address gets the identity hint', async () => {
   const { device, fail, warns } = makeLocalDevice();
   device.localDiscovery = true;
