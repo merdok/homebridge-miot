@@ -5,6 +5,9 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## [Unreleased]
+
+
+## [2.4.1] - 2026-12-14
 ### Changed
 - Requires Node.js 22.12.0 or later (22, 24 or 26). Node.js 18 and 20 are no longer supported by Homebridge and are no longer tested. See the Homebridge guide [How To Update Node.js](https://github.com/homebridge/homebridge/wiki/How-To-Update-Node.js).
 
