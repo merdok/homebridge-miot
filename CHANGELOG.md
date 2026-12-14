@@ -7,7 +7,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ## [Unreleased]
 ### Added
 - Added experimental LAN push updates (`localSubscribe`). Supported devices push property changes and events over the local network, so HomeKit updates instantly instead of at the next poll; the subscription is renewed automatically after a device reboot, and polling keeps running as the fallback. Devices without support are detected and keep using polling. The new `miot subscribe` CLI command checks whether a device supports it.
-- Added experimental event triggers (`eventTriggers`): HomeKit buttons that fire when a device pushes a MIoT event or a property value, for use as automation triggers, for example the power or swing button of the zhimi.fan.za5. Requires LAN push updates.
+- Added experimental event triggers (`eventTriggers`): HomeKit buttons that fire when a device pushes a MIoT event or a property value, for use as automation triggers, for example the power or swing button of the zhimi.fan.za5. Set it to `true` to get a button for every event the device declares. Requires LAN push updates.
 - Added a native HomeKit speed slider for the Xiaomi Smart Pet Care Air Purifier (xiaomi.airp.cpa5) in Manual mode. Thanks @Stealth-ip for the contribution.
 - Added clear warnings when a device cannot connect, with a hint based on where the connection failed (no answer on the network, a different device at the address, or a rejected token), a reminder every 10 minutes while it keeps failing, and a message when the connection is restored. Previously these failures were only visible in debug mode. Thanks @santiagosony for the contribution.
 

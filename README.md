@@ -303,8 +303,9 @@ Allows to monitor any properties of your device. **Default: "" (not specified)**
     - *linkedProperty* - [optional] linked property used for status checking- Useful when monitor should only be possible when for example the device is on
     - *linkedPropertyValue* - [optional] the value of the linked property
 - `eventTriggers` [optional]
-**Experimental.** Creates HomeKit buttons (stateless programmable switches) that fire when the device pushes an event or a property value. Use them as triggers in Home automations, for example "when the fan's power button is pressed". Requires `localSubscribe` and a device that supports LAN push updates. **Default: "" (not specified)**
-  - Set an array of objects. An object can have the following properties:
+**Experimental.** Creates HomeKit buttons (stateless programmable switches) that fire when the device pushes an event or a property value. Use them as triggers in Home automations, for example "when the fan's power button is pressed". Requires `localSubscribe` and a device that supports LAN push updates; without `localSubscribe` no buttons are created. **Default: "" (not specified)**
+  - Set to *true* to create a button for every event the device declares
+  - Set an array of objects to pick events or use property values. An object can have the following properties:
     - *event* - [optional] the event name or id (siid.eiid). The button fires each time the device pushes this event
     - *property* - [optional] the property name or id (siid.piid). Use together with *value*
     - *value* - [optional] the button fires each time the device pushes the property with this value, also when the value did not change (for example the same physical button pressed twice)

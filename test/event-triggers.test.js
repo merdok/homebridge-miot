@@ -113,11 +113,26 @@ test('a single trigger needs no service label', async () => {
   assert.equal(accessory.getAccessory().services.some(service => service.UUID === S.ServiceLabel.UUID), false);
 });
 
-test('triggers without LAN push updates log a warning', async () => {
+test('without LAN push updates no trigger buttons are created, only a warning', async () => {
   const off = await fixture([{ event: 'custom-service:childlock-trigger' }], { localSubscribe: false });
-  assert.ok(off.warns().some(msg => msg.includes('only fire with LAN push updates')));
+  assert.equal(off.triggerServices.length, 0);
+  assert.ok(off.warns().some(msg => msg.includes('need LAN push updates')));
   const on = await fixture([{ event: 'custom-service:childlock-trigger' }], { localSubscribe: true });
-  assert.equal(on.warns().some(msg => msg.includes('only fire with LAN push updates')), false);
+  assert.equal(on.triggerServices.length, 1);
+  assert.equal(on.warns().some(msg => msg.includes('need LAN push updates')), false);
+});
+
+test('eventTriggers: true creates a button for every event the device declares', async () => {
+  const { miot, triggerServices, presses } = await fixture(true);
+  // zhimi.fan.za5 declares custom-service:fault and custom-service:childlock-trigger
+  assert.equal(triggerServices.length, 2);
+  miot._applyPushedEvent({ siid: 6, eiid: 2, arguments: [] });
+  assert.deepEqual(presses.map(fired => fired.length).sort(), [0, 1], 'only the pushed event fired');
+});
+
+test('eventTriggers: false adds no buttons', async () => {
+  const { triggerServices } = await fixture(false);
+  assert.equal(triggerServices.length, 0);
 });
 
 test('no triggers configured adds no buttons', async () => {
