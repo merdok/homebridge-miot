@@ -14,11 +14,10 @@ const {
   resolveUrn,
 } = require('./lib/utils/MiotNameResolver.js');
 
-let Service, Characteristic, Homebridge, Accessory;
+let Homebridge;
 
 const PLUGIN_NAME = 'homebridge-miot';
 const PLATFORM_NAME = 'miot';
-const PLUGIN_VERSION = require('./package.json').version;
 const MATTER_MODE_AUTO = 'auto';
 const MATTER_MODE_HAP = 'hap';
 const MATTER_MODE_MATTER = 'matter';
@@ -110,10 +109,7 @@ function getAccessoryExposure(deviceType, matterMode, matterReady, usesMiCloud, 
   return canExposeMatter ? { hap: false, matter: true } : { hap: true, matter: false };
 }
 module.exports = function(homebridge) {
-  Service = homebridge.hap.Service;
-  Characteristic = homebridge.hap.Characteristic;
   Homebridge = homebridge;
-  Accessory = homebridge.platformAccessory;
   homebridge.registerPlatform(PLUGIN_NAME, PLATFORM_NAME, miotPlatform, true);
 };
 

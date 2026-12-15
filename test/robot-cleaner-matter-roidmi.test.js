@@ -50,11 +50,6 @@ async function selectRooms(accessory, ids) {
   await accessory.handleSelectAreas({ newAreas: ids.map(id => accessory.normalizedRooms.find(room => room.vendorId === id).areaId) });
 }
 
-// rooms[] metadata as the accessory passes it to the device override
-function roomsMeta(list) {
-  return list.map(r => ({ vendorId: r.vendorId, mapId: r.mapId }));
-}
-
 
 test('Matter selection starts V60 room cleaning with the vendor action and map payload', async () => {
   const { accessory, calls } = fixture();

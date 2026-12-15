@@ -3,7 +3,6 @@ const assert = require('node:assert/strict');
 const hap = require('hap-nodejs');
 const MiotDevice = require('../lib/protocol/MiotDevice');
 const Device = require('../lib/modules/airpurifier/devices/xiaomi.airp.cpa4');
-const AccessoryFactory = require('../lib/factories/AccessoryFactory');
 const DeviceFactory = require('../lib/factories/DeviceFactory');
 const C = hap.Characteristic;
 const logger = { info() {}, warn() {}, error() {}, debug() {}, deepDebug() {} };

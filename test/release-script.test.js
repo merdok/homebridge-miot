@@ -85,7 +85,8 @@ test('prepare bumps package.json and the changelog, and changes nothing when it 
   fs.rmSync(root, { recursive: true });
 });
 
-test('the plugin reports the version from package.json', () => {
+test('index.js does not keep its own copy of the version', () => {
+  // the Release workflow only bumps package.json
   const index = fs.readFileSync(path.join(__dirname, '..', 'index.js'), 'utf8');
-  assert.match(index, /const PLUGIN_VERSION = require\('\.\/package\.json'\)\.version;/);
+  assert.doesNotMatch(index, /VERSION\s*=\s*['"]\d+\.\d+\.\d+['"]/);
 });

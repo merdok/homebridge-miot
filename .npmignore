@@ -1,2 +1,3 @@
 .github/
 scripts/
+eslint.config.js
