@@ -89,6 +89,11 @@ function getUuidSeed(config = {}) {
   return config.token + config.ip + (config.deviceId || '') + PLATFORM_NAME;
 }
 
+// The config entries a device cannot be created without.
+function getMissingDeviceInfo(config = {}) {
+  return ['ip', 'token'].filter(key => !config[key]);
+}
+
 function getExternalMatterStorageId(accessoryUuid) {
   return createHash('sha1').update(accessoryUuid).digest('hex').slice(0, 12).toUpperCase();
 }
@@ -121,18 +126,7 @@ class miotDeviceController {
 
     this.logger = new Logger(log, config.name);
 
-    // check if we have mandatory device info
-    try {
-      if (!config.ip) throw new Error(`'ip' is required but not defined for ${config.name}!`);
-      if (!config.token) throw new Error(`'token' is required but not defined for ${config.name}!`);
-    } catch (error) {
-      this.logger.error(error);
-      this.logger.error(`Failed to create platform device, missing mandatory information!`, CLASS_LOG_PREFIX);
-      this.logger.error(`Please check your device config!`);
-      return;
-    }
-
-    // configuration
+    // configuration (ip and token are checked by the platform before a controller is created)
     this.name = config.name;
     this.ip = config.ip;
     this.token = config.token;
@@ -627,8 +621,17 @@ class miotPlatform {
     // read from config.devices
     if (this.config.devices && Array.isArray(this.config.devices)) {
       for (let deviceConfig of this.config.devices) {
-        if (deviceConfig) {
+        if (!deviceConfig) continue;
+        const missing = getMissingDeviceInfo(deviceConfig);
+        if (missing.length > 0) {
+          this.log.error(`Skipping the device ${deviceConfig.name || '(no name)'}: ${missing.map(key => `'${key}'`).join(' and ')} ${missing.length > 1 ? 'are' : 'is'} required but not defined. Please check your device config!`);
+          continue;
+        }
+        // one broken device must not stop the setup of the others
+        try {
           this.initDevice(deviceConfig);
+        } catch (err) {
+          this.log.error(`Failed to create the device ${deviceConfig.name}: ${err.message}`);
         }
       }
     } else if (this.config.devices) {

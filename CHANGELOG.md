@@ -9,6 +9,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Requires Homebridge 1.8.5 or later, or Homebridge 2. Earlier Homebridge versions do not run on Node.js 22, which this plugin now needs.
 - Updated `@homebridge/plugin-ui-utils` (used by the plugin settings page in the Homebridge UI) from 0.0.19 to 2.3.1.
 
+### Fixed
+- Fixed a device without `ip` or `token` in the config stopping the setup of all devices listed after it. Such a device is now skipped with a clear error, and the other devices are set up as usual.
+
 
 ## [2.4.1] - 2026-12-14
 ### Changed
