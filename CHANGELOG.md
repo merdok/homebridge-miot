@@ -19,7 +19,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Requires Node.js 22.12.0 or later (22, 24 or 26). Node.js 18 and 20 are no longer supported by Homebridge and are no longer tested. See the Homebridge guide [How To Update Node.js](https://github.com/homebridge/homebridge/wiki/How-To-Update-Node.js).
 
 
-## [2.4.0] - 2026-12-15
+## [2.4.0] - 2026-12-14
 ### Added
 - Added experimental LAN push updates (`localSubscribe`). Supported devices push property changes and events over the local network, so HomeKit updates instantly instead of at the next poll; the subscription is renewed automatically after a device reboot, and polling keeps running as the fallback. Devices without support are detected and keep using polling. The new `miot subscribe` CLI command checks whether a device supports it.
 - Added experimental event triggers (`eventTriggers`): HomeKit buttons that fire when a device pushes a MIoT event or a property value, for use as automation triggers, for example the power or swing button of the zhimi.fan.za5. Set it to `true` to get a button for every event the device declares. Requires LAN push updates.
