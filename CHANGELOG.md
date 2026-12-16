@@ -5,6 +5,9 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## [Unreleased]
+### Added
+- Added local power, brightness and color temperature control for the Xiaomi Mi Desk Lamp `yeelink.light.lamp1`. Set `"localMiio": true` in the device entry to use it without MiCloud. Thanks @tikhonp for the contribution.
+
 ### Changed
 - Requires Homebridge 1.8.5 or later, or Homebridge 2. Earlier Homebridge versions do not run on Node.js 22, which this plugin now needs.
 - Updated `@homebridge/plugin-ui-utils` (used by the plugin settings page in the Homebridge UI) from 0.0.19 to 2.3.1.

@@ -267,7 +267,7 @@ class miotDeviceController {
       this.logger.info('Initializing device!');
       this.device = await DeviceFactory.createDevice(miotDevice, this.specDir, this.name, this.isCustomAccessory, this.logger);
       if (this.device) {
-        await this.device.initDevice(this.propertyChunkSize);
+        await this.device.initDevice(this.propertyChunkSize, this.config);
         const urn = resolveUrn(this.device.getMiotSpec(), this.device.getMiotSpecUrl());
         const nameResolver = await MiotNameResolver.create({
           language: this.localizationLanguage,

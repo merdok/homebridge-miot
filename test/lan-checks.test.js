@@ -232,3 +232,14 @@ test('a device that drops requests with more than 3 properties (zhimi.airp.cpa4)
   assert.deepEqual(levels(result, 'miot'), ['success']);
   assert.ok(requests.every(request => request.length === 1), 'one property per request');
 });
+
+test('the Mi Desk Lamp test checks local miIO and recommends the matching setting', async () => {
+  for (const reply of [['on', '20', '4000'], []]) {
+    const protocol = deviceStub({ model: 'yeelink.light.lamp1', answers: { get_prop: () => reply, ...subOk } });
+    const result = await LanChecks.runDeviceTest(protocol, IP, 'tok');
+    assert.equal(protocol.calls[0], 'get_prop');
+    assert.equal(protocol.calls.includes('get_properties'), false);
+    assert.deepEqual(levels(result, 'miot'), [reply.length ? 'success' : 'error']);
+    assert.match(result.steps.find(s => s.check === 'miot').text, /localMiio/);
+  }
+});

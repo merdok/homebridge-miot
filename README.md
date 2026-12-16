@@ -218,6 +218,8 @@ The token of your device.
 The deviceId is required for a MiCloud connection and for automatic local IP discovery. If neither is used and it is not specified, an attempt will be made to retrieve it from a local connection to the device. **Default: "" (not specified)**
 - `localDiscovery` [optional]
 Discover the current IP by numeric miIO device ID on startup and reconnection. Requires `deviceId`, the existing device token, and UDP port 54321 on the same broadcast network. Discovery uses no cloud requests; the plugin checks the device ID and authenticates the subsequent response before accepting a connection. Failed discovery falls back to the last address. Keep the saved `ip` unchanged: existing accessory identities can depend on it. This option does not change `stableId` or require re-pairing. **Default: false**
+- `localMiio` [optional]
+For the Xiaomi Mi Desk Lamp `yeelink.light.lamp1`, set `"localMiio": true` in the device entry to control power, brightness and color temperature over the LAN with the lamp's IP address and token. In the Homebridge UI, open **Device Settings** and expand **Mi Desk Lamp settings**. Homebridge polls the lamp with the older miIO commands. Leave this off for modes, light extension controls and the toggle action. The default is `false` to keep existing MiCloud setups working. The effective `micloud.forceMiCloud` setting takes precedence.
 - `localSubscribe` [optional]
 **Experimental.** Ask the device to push property changes and events over the local network, so HomeKit updates instantly instead of at the next poll. Only some devices support this: on startup the plugin checks the device and logs either `LAN push updates enabled.` or that the device does not support it, in which case nothing changes and polling continues as before. Polling always stays active as the fallback. Works with local connections only (not with `forceMiCloud`). You can check a device first with `miot test`, see [LAN push updates](#lan-push-updates). **Default: false**
 - `stableId` [optional]
@@ -448,7 +450,7 @@ If the connection test will succeed then your ip and token are correct!
 The same test is available in the Homebridge UI: open the plugin settings, click **Test device**, pick a configured device (or enter the ip and token) and click **Run test**.
 
 The command then runs two more checks:
-- **Local MIoT:** it reads a few properties over LAN. If that fails, the device can probably only be controlled through the MiCloud: add your MiCloud credentials and set `forceMiCloud`. It also tells you when homebridge-miot already marks the model as MiCloud only (then the MiCloud is used automatically), or when a model marked as MiCloud only works locally after all; please report that in an issue.
+- **Local MIoT:** it reads a few properties over LAN. For `yeelink.light.lamp1`, it checks the older miIO commands used by `localMiio`. If that fails, the device can probably only be controlled through the MiCloud: add your MiCloud credentials and set `forceMiCloud`. It also tells you when homebridge-miot already marks the model as MiCloud only (then the MiCloud is used automatically), or when a model marked as MiCloud only works locally after all; please report that in an issue.
 - **LAN push updates:** it checks whether the device accepts a LAN subscription (and removes it again right away), so you know whether `localSubscribe` will work. Use `--no-spec` to skip fetching the device spec; the local MIoT check then only reads property 2.1.
 
 ##### Device does not connect

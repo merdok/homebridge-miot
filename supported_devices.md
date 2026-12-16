@@ -217,7 +217,7 @@ Devices marked as 🔴[BLE Mesh] and 🟡[Zigbee] require a connection over a Ga
 -   leshi.light.wy0b01 (Scenario WIFI Dual Color Light)
 -   yeelink.light.color3 (Yeelight LED Color Bulb YLDP02YL) 🔵[MiCloud]
 -   philips.light.bulb (Xiaomi Philips Smart LED) 🔵[MiCloud]
--   yeelink.light.lamp1 (Xiaomi Mi Desk Lamp) 🔵[MiCloud]
+-   yeelink.light.lamp1 (Xiaomi Mi Desk Lamp) MiCloud by default, local power, brightness and color temperature with `localMiio`
 -   yeelink.light.strip4 (Yeelight Willow LED Lightstrip) 🔵[MiCloud]
 -   yeelink.light.color5 (Xiaomi Mi Smart LED Bulb Essential MJDPL01YL) 🔵[MiCloud]
 -   yeelink.light.color4 (Yeelight Smart LED Bulb 1S) 🔵[MiCloud]

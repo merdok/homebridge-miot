@@ -113,6 +113,13 @@
               "default": false,
               "required": false
             },
+            "localMiio": {
+              "title": "Control the Mi Desk Lamp over local miIO",
+              "description": "Use the lamp's IP address and token for power, brightness and color temperature. Leave this off for MiCloud modes and actions. Force MiCloud takes precedence.",
+              "type": "boolean",
+              "default": false,
+              "required": false
+            },
             "localSubscribe": {
               "title": "LAN push updates (experimental)",
               "description": "Ask the device to push property changes and events over the local network, so HomeKit updates instantly instead of at the next poll. Only some devices support it; others keep using polling. Polling always stays active. Local connections only. Xiaomi notes that other local controllers on the network (for example a Xiaomi smart speaker) may interfere.",
@@ -992,6 +999,19 @@
               ],
               "condition": {
                 "functionBody": "var device = model.devices[arrayIndices]; return device.matterEnabled !== true && (!device.model || device.model.match(/^(opple|yeelink)\\.light\\.(fan|fanlight)([^.]+)$/));"
+              }
+            },
+            {
+              "type": "fieldset",
+              "title": "Mi Desk Lamp settings",
+              "description": "For the Xiaomi Mi Desk Lamp model yeelink.light.lamp1 only.",
+              "expandable": true,
+              "expanded": false,
+              "items": [
+                "devices[].localMiio"
+              ],
+              "condition": {
+                "functionBody": "var device = model.devices[arrayIndices]; return device.matterEnabled !== true && (!device.model || device.model === 'yeelink.light.lamp1' || device.localMiio === true);"
               }
             },
             {
