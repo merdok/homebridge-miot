@@ -5,6 +5,9 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## [Unreleased]
+### Added
+- Added local legacy miio support for the Xiaomi Smart Plug 3680W (`chuangmi.plug.hmi206`), Yeelight LED Color Bulb (`yeelink.light.color3`), and Xiaomi Mi Smart LED Bulb Essential (`yeelink.light.color5`), so they connect directly over LAN instead of requiring MiCloud (`forceMiCloud: true` remains available as a fallback). Thanks @vlevshits for the contribution.
+
 ### Changed
 - Requires Homebridge 1.8.5 or later, or Homebridge 2. Earlier Homebridge versions do not run on Node.js 22, which this plugin now needs.
 - Updated `@homebridge/plugin-ui-utils` (used by the plugin settings page in the Homebridge UI) from 0.0.19 to 2.3.1.
