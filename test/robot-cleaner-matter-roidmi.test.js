@@ -4,7 +4,11 @@ const RobotCleanerMatterAccessory = require('../lib/modules/robotcleaner/RobotCl
 const RobotCleanerDevice = require('../lib/modules/robotcleaner/RobotCleanerDevice.js');
 const RoidmiVacuumV60 = require('../lib/modules/robotcleaner/devices/roidmi.vacuum.v60.js');
 const MiotDevice = require('../lib/protocol/MiotDevice.js');
-const { MATTER_RVC_RUN_MODES, MATTER_RVC_OPERATIONAL_STATES } = require('../lib/modules/robotcleaner/RobotCleanerMatterUtils.js');
+const {
+  MATTER_RVC_RUN_MODES,
+  MATTER_RVC_OPERATIONAL_STATES,
+  MATTER_RVC_ERROR_STATES
+} = require('../lib/modules/robotcleaner/RobotCleanerMatterUtils.js');
 
 const noopLogger = { info() {}, warn() {}, error() {}, debug() {}, deepDebug() {}, table() {} };
 
@@ -58,7 +62,14 @@ test('Matter selection starts V60 room cleaning with the vendor action and map p
   await accessory.handleRunModeChange(MATTER_RVC_RUN_MODES.CLEANING);
   assert.deepEqual(calls, [
     ['action', 'sweep:start-sweep', ['2', '{"mapId":123456,"segmentId":[10]}']],
-    ['state', { operationalState: MATTER_RVC_OPERATIONAL_STATES.RUNNING }]
+    ['state', {
+      operationalState: MATTER_RVC_OPERATIONAL_STATES.RUNNING,
+      operationalError: {
+        errorStateId: MATTER_RVC_ERROR_STATES.NO_ERROR,
+        errorStateLabel: undefined,
+        errorStateDetails: undefined
+      }
+    }]
   ]);
 });
 

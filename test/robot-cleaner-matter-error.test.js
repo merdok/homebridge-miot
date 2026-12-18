@@ -2,9 +2,11 @@ const assert = require('node:assert/strict');
 const test = require('node:test');
 
 const MiotDevice = require('../lib/protocol/MiotDevice.js');
+const RobotCleanerDevice = require('../lib/modules/robotcleaner/RobotCleanerDevice.js');
 const RoidmiVacuumV60 = require('../lib/modules/robotcleaner/devices/roidmi.vacuum.v60.js');
 const RobotCleanerMatterAccessory = require('../lib/modules/robotcleaner/RobotCleanerMatterAccessory.js');
 const {
+  MATTER_RVC_RUN_MODES,
   MATTER_RVC_OPERATIONAL_STATES,
   MATTER_RVC_ERROR_STATES,
   truncateMatterString,
@@ -34,6 +36,13 @@ async function createAccessory({ deviceOverrides = {}, restored = null } = {}) {
     supportsFaultReporting: () => true,
     getFault: () => state.fault,
     getFaultDescription: () => state.faultDescription,
+    getMatterOperationalError(opts) {
+      return RobotCleanerDevice.prototype.getMatterOperationalError.call(this, opts);
+    },
+    startCleaning: async () => {},
+    pauseCleaning: async () => {},
+    resumeCleaning: async () => {},
+    goHome: async () => {},
     isConnected: () => true,
     isLocallyConnected: () => true,
     isReachable: async () => state.reachable,
@@ -228,4 +237,37 @@ test('device getMatterOperationalError hook is always normalized for Matter conf
   assert.equal(update[1].operationalError.errorStateId, MATTER_RVC_ERROR_STATES.WATER_TANK_EMPTY);
   assert.equal(update[1].operationalError.errorStateLabel, undefined);
   assert.equal(update[1].operationalError.errorStateDetails, 'Clean water tank is empty');
+});
+
+test('RobotCleanerMatterAccessory clears stale operationalError immediately after commands', async () => {
+  const { wrapper, state, updates } = await createAccessory();
+
+  const enterError = async () => {
+    state.flags = { hasFault: true };
+    state.fault = 210030;
+    state.faultDescription = 'Clean water tank is empty';
+    await wrapper._syncMatterState();
+    updates.length = 0;
+  };
+
+  for (const [label, runCommand, expectedState] of [
+    ['start (run mode cleaning)', () => wrapper.handleRunModeChange(MATTER_RVC_RUN_MODES.CLEANING), MATTER_RVC_OPERATIONAL_STATES.RUNNING],
+    ['go home (run mode idle)', () => wrapper.handleRunModeChange(MATTER_RVC_RUN_MODES.IDLE), MATTER_RVC_OPERATIONAL_STATES.SEEKING_CHARGER],
+    ['pause', () => wrapper.handlePause(), MATTER_RVC_OPERATIONAL_STATES.PAUSED],
+    ['resume', () => wrapper.handleResume(), MATTER_RVC_OPERATIONAL_STATES.RUNNING],
+    ['goHome', () => wrapper.handleGoHome(), MATTER_RVC_OPERATIONAL_STATES.SEEKING_CHARGER]
+  ]) {
+    await enterError();
+    await runCommand();
+
+    const update = updates.find(([cluster]) => cluster === 'rvcOperationalState');
+    assert.ok(update, `expected rvcOperationalState update after ${label}`);
+    assert.equal(update[1].operationalState, expectedState, `expected state ${expectedState} after ${label}`);
+    assert.ok(update[1].operationalError, `expected operationalError clear after ${label}`);
+    assert.equal(update[1].operationalError.errorStateId, MATTER_RVC_ERROR_STATES.NO_ERROR);
+    assert.equal('errorStateLabel' in update[1].operationalError, true);
+    assert.equal(update[1].operationalError.errorStateLabel, undefined);
+    assert.equal('errorStateDetails' in update[1].operationalError, true);
+    assert.equal(update[1].operationalError.errorStateDetails, undefined);
+  }
 });

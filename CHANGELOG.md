@@ -6,14 +6,14 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 ### Added
-- Added device support for the Xiaomi Robot Vacuum X20 Max (`xiaomi.vacuum.d109gl`), including local MIoT support, `Charged` dock status, `continue-sweep` resume action, side brush monitoring, and Matter operational error mapping for fault `210030` (`WaterTankEmpty`).
+- Added device support for the Xiaomi Robot Vacuum X20 Max (`xiaomi.vacuum.d109gl`), including local MIoT support, `Charged` dock status, `continue-sweep` resume action, side brush monitoring, and Matter operational error mapping for fault `210030` (`WaterTankEmpty`) (thanks @devy1540).
 
 ### Changed
 - Requires Homebridge 1.8.5 or later, or Homebridge 2. Earlier Homebridge versions do not run on Node.js 22, which this plugin now needs.
 - Updated `@homebridge/plugin-ui-utils` (used by the plugin settings page in the Homebridge UI) from 0.0.19 to 2.3.1.
 
 ### Fixed
-- Fixed Matter robot cleaners not publishing or clearing `rvcOperationalState.operationalError` when entering or recovering from a fault, and enforced Matter `ErrorStateStruct` conformance (`errorStateLabel` is only sent for manufacturer-specific error IDs 128–191, strings are capped at 64 UTF-8 bytes, and stale details/labels are cleared on recovery).
+- Robot cleaners using Matter now tell Apple Home what the error is (e.g. water tank empty) when they report a fault or become unreachable, and clear it again once the robot recovers (thanks @devy1540).
 - Fixed a device without `ip` or `token` in the config stopping the setup of all devices listed after it. Such a device is now skipped with a clear error, and the other devices are set up as usual.
 - Fixed the device class generator on the plugin settings page sometimes creating a broken device class, with entries outside of their method, so the class could not be loaded.
 
