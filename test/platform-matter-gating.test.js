@@ -5,7 +5,7 @@ const configSchema = require('../config.schema.json');
 const {
   getMatterMode,
   isMatterReady
-} = require('../index.js');
+} = require('../lib/matter/MatterExposure.js');
 
 function createMatterApi(overrides = {}) {
   return {

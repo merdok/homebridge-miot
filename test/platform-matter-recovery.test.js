@@ -6,6 +6,7 @@ const path = require('node:path');
 const test = require('node:test');
 
 const plugin = require('../index.js');
+const { getExternalMatterStorageId } = require('../lib/matter/MatterStorage.js');
 
 function createHarness(storagePath, options = {}) {
   const messages = [];
@@ -59,14 +60,14 @@ async function expectedStorage(harness, storagePath) {
   const device = harness.config.devices[0];
   const uuidSeed = device.token + device.ip + device.deviceId + 'miot';
   const uuid = crypto.createHash('sha1').update(uuidSeed + ':matter').digest('hex');
-  const storageId = plugin.getExternalMatterStorageId(uuid);
+  const storageId = getExternalMatterStorageId(uuid);
   const storageDir = path.join(storagePath, 'matter', storageId);
   await fs.mkdir(storageDir, { recursive: true });
   return { uuid, storageId, storageDir };
 }
 
 test('maps a Matter accessory UUID to Homebridge external storage', () => {
-  assert.equal(plugin.getExternalMatterStorageId('c6409d38-1e73-4c0a-ac19-e153adbdad65'), '123F176C5EE8');
+  assert.equal(getExternalMatterStorageId('c6409d38-1e73-4c0a-ac19-e153adbdad65'), '123F176C5EE8');
 });
 
 test('keeps external Matter storage during a normal restart', async t => {
@@ -91,7 +92,7 @@ test('keeps external Matter storage of a device with a stableId after its token 
   t.after(() => fs.rm(storagePath, { recursive: true, force: true }));
   const harness = createHarness(storagePath, { device: { token: 'new-token', stableId: 'robot-1' } });
   const uuid = crypto.createHash('sha1').update('stableId:robot-1miot:matter').digest('hex');
-  const storageDir = path.join(storagePath, 'matter', plugin.getExternalMatterStorageId(uuid));
+  const storageDir = path.join(storagePath, 'matter', getExternalMatterStorageId(uuid));
   await fs.mkdir(storageDir, { recursive: true });
   await fs.writeFile(path.join(storageDir, 'accessories.json'), JSON.stringify([{
     UUID: uuid,

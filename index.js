@@ -1,6 +1,4 @@
 const fs = require('fs').promises;
-const path = require('path');
-const { createHash } = require('crypto');
 const MiotDevice = require('./lib/protocol/MiotDevice.js');
 const DeviceFactory = require('./lib/factories/DeviceFactory.js');
 const MiotSpecUtils = require('./lib/utils/MiotSpecUtils.js');
@@ -13,73 +11,25 @@ const {
   resolveConfiguredNameLanguage,
   resolveUrn,
 } = require('./lib/utils/MiotNameResolver.js');
+const {
+  MATTER_MODE_AUTO,
+  MATTER_MODE_HAP,
+  MATTER_MODE_BOTH,
+  MATTER_CONNECTION_AUTO,
+  MATTER_CONNECTION_CLOUD,
+  getMatterMode,
+  getMatterConnection,
+  looksLikeRobotCleaner,
+  canUseMatterTransport,
+  isMatterReady,
+  getAccessoryExposure
+} = require('./lib/matter/MatterExposure.js');
+const MatterStorage = require('./lib/matter/MatterStorage.js');
 
 let Homebridge;
 
 const PLUGIN_NAME = 'homebridge-miot';
 const PLATFORM_NAME = 'miot';
-const MATTER_MODE_AUTO = 'auto';
-const MATTER_MODE_HAP = 'hap';
-const MATTER_MODE_MATTER = 'matter';
-const MATTER_MODE_BOTH = 'both';
-const MATTER_MODES = [MATTER_MODE_AUTO, MATTER_MODE_HAP, MATTER_MODE_MATTER, MATTER_MODE_BOTH];
-const MATTER_CONNECTION_AUTO = 'auto';
-const MATTER_CONNECTION_LOCAL = 'local';
-const MATTER_CONNECTION_CLOUD = 'cloud';
-const MATTER_CONNECTIONS = [MATTER_CONNECTION_AUTO, MATTER_CONNECTION_LOCAL, MATTER_CONNECTION_CLOUD];
-
-function getMatterMode(config = {}, logger = null) {
-  if (typeof config.matterEnabled === 'boolean') {
-    return config.matterEnabled ? MATTER_MODE_MATTER : MATTER_MODE_HAP;
-  }
-
-  const mode = config.matterMode || MATTER_MODE_HAP;
-  if (MATTER_MODES.includes(mode)) {
-    return mode;
-  }
-  if (logger && logger.warn) {
-    logger.warn(`Unknown matterMode "${mode}". Matter will remain disabled.`);
-  }
-  return MATTER_MODE_HAP;
-}
-
-function getMatterConnection(config = {}, logger = null) {
-  const connection = config.matterConnection || MATTER_CONNECTION_AUTO;
-  if (MATTER_CONNECTIONS.includes(connection)) {
-    return connection;
-  }
-  if (logger && logger.warn) {
-    logger.warn(`Unknown matterConnection "${connection}". Falling back to "auto".`);
-  }
-  return MATTER_CONNECTION_AUTO;
-}
-
-function looksLikeRobotCleaner(value = '') {
-  value = String(value).toLowerCase();
-  return value.includes('vacuum') || value.includes('robot cleaner');
-}
-
-function canUseMatterTransport(connection, usesMiCloud, localReady) {
-  if (connection === MATTER_CONNECTION_CLOUD) {
-    return usesMiCloud;
-  }
-  if (connection === MATTER_CONNECTION_LOCAL) {
-    return localReady;
-  }
-  return localReady || usesMiCloud;
-}
-
-function isMatterReady(api) {
-  const matter = api?.matter;
-  return !!(
-    api?.isMatterAvailable?.() &&
-    api?.isMatterEnabled?.() &&
-    matter?.deviceTypes?.RoboticVacuumCleaner &&
-    ['registerPlatformAccessories', 'unregisterPlatformAccessories', 'updateAccessoryState']
-      .every(method => typeof matter[method] === 'function')
-  );
-}
-
 function getUuidSeed(config = {}) {
   const stableId = ['string', 'number'].includes(typeof config.stableId) ? String(config.stableId).trim().toLowerCase() : '';
   if (stableId) {
@@ -93,21 +43,6 @@ function getMissingDeviceInfo(config = {}) {
   return ['ip', 'token'].filter(key => !config[key]);
 }
 
-function getExternalMatterStorageId(accessoryUuid) {
-  return createHash('sha1').update(accessoryUuid).digest('hex').slice(0, 12).toUpperCase();
-}
-
-function getAccessoryExposure(deviceType, matterMode, matterReady, usesMiCloud, localReady = true, connection = MATTER_CONNECTION_AUTO) {
-  if (deviceType !== DevTypes.ROBOT_CLEANER || matterMode === MATTER_MODE_HAP) {
-    return { hap: true, matter: false };
-  }
-
-  const canExposeMatter = matterReady && canUseMatterTransport(connection, usesMiCloud, localReady);
-  if (matterMode === MATTER_MODE_BOTH) {
-    return { hap: true, matter: canExposeMatter };
-  }
-  return canExposeMatter ? { hap: false, matter: true } : { hap: true, matter: false };
-}
 module.exports = function(homebridge) {
   Homebridge = homebridge;
   homebridge.registerPlatform(PLUGIN_NAME, PLATFORM_NAME, miotPlatform, true);
@@ -721,89 +656,16 @@ class miotPlatform {
         const uuidSeed = getUuidSeed(device);
         return Homebridge.hap.uuid.generate(uuidSeed + ':matter');
       }));
-    const expectedStorageIds = new Map(Array.from(expectedMatterUuids, uuid => [getExternalMatterStorageId(uuid), uuid]));
 
-    const storagePath = this.api.user.storagePath();
-    const matterStoragePath = path.join(storagePath, 'matter');
-    let entries;
-    try {
-      entries = await fs.readdir(matterStoragePath, { withFileTypes: true });
-    } catch (err) {
-      if (err.code !== 'ENOENT') {
-        this.log.warn(`Could not inspect Matter accessory storage for stale MIOT robots: ${err.message}`);
-      }
-      return;
-    }
-
-    for (const entry of entries) {
-      if (!entry.isDirectory()) {
-        continue;
-      }
-
-      const externalStoragePath = path.join(matterStoragePath, entry.name);
-      const cacheFile = path.join(externalStoragePath, 'accessories.json');
-      const expectedUuid = expectedStorageIds.get(entry.name.toUpperCase());
-      let cachedAccessories;
-      try {
-        cachedAccessories = JSON.parse(await fs.readFile(cacheFile, 'utf8'));
-      } catch (err) {
-        if (expectedUuid) {
-          await this._quarantineExternalMatterStorage(
-            externalStoragePath,
-            entry.name,
-            'Homebridge removed its Matter accessory cache. The robot will be published again with fresh pairing credentials.'
-          );
-        }
-        continue;
-      }
-
-      const expectedAccessoryIsMissing = expectedUuid && (!Array.isArray(cachedAccessories) ||
-        !cachedAccessories.some(accessory => (accessory.uuid || accessory.UUID) === expectedUuid));
-      if (expectedAccessoryIsMissing) {
-        await this._quarantineExternalMatterStorage(
-          externalStoragePath,
-          entry.name,
-          'Homebridge removed this configured Matter robot. It will be published again with fresh pairing credentials.'
-        );
-        continue;
-      }
-
-      if (!Array.isArray(cachedAccessories) || cachedAccessories.length === 0) {
-        continue;
-      }
-      const belongsToMiot = cachedAccessories.every(accessory =>
-        accessory.plugin === PLUGIN_NAME &&
-        accessory.context?.plugin === PLUGIN_NAME &&
-        accessory.context?.deviceType === DevTypes.ROBOT_CLEANER);
-      const isStale = cachedAccessories.every(accessory => !expectedMatterUuids.has(accessory.uuid || accessory.UUID));
-      if (!belongsToMiot || !isStale) {
-        continue;
-      }
-
-      const names = cachedAccessories.map(accessory => accessory.displayName || accessory.uuid).join(', ');
-      await this._quarantineExternalMatterStorage(externalStoragePath, entry.name, `The stored MIOT robot (${names}) is no longer present in config.`);
-    }
-  }
-
-  async _quarantineExternalMatterStorage(externalStoragePath, storageId, reason) {
-    const quarantineRoot = path.join(this.api.user.storagePath(), '.miot_matter_stale');
-    const timestamp = new Date().toISOString().replace(/[:.]/g, '-');
-    const quarantinePath = path.join(quarantineRoot, `${storageId}-${timestamp}`);
-    try {
-      await fs.mkdir(quarantineRoot, { recursive: true });
-      await fs.rename(externalStoragePath, quarantinePath);
-      this.log.info(`${reason} Quarantined its old external Matter storage at ${quarantinePath}.`);
-    } catch (err) {
-      this.log.warn(`Could not quarantine stale external Matter robot storage ${externalStoragePath}: ${err.message}`);
-    }
+    await MatterStorage.quarantineStaleExternalMatterStorage({
+      storagePath: this.api.user.storagePath(),
+      expectedMatterUuids,
+      pluginName: PLUGIN_NAME,
+      log: this.log
+    });
   }
 
 }
 
-module.exports.getAccessoryExposure = getAccessoryExposure;
-module.exports.getExternalMatterStorageId = getExternalMatterStorageId;
-module.exports.getMatterConnection = getMatterConnection;
-module.exports.getMatterMode = getMatterMode;
 module.exports.getUuidSeed = getUuidSeed;
-module.exports.isMatterReady = isMatterReady;
 module.exports.miotPlatform = miotPlatform;
