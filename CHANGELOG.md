@@ -12,6 +12,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ### Fixed
 - Fixed a device without `ip` or `token` in the config stopping the setup of all devices listed after it. Such a device is now skipped with a clear error, and the other devices are set up as usual.
 - Fixed Homebridge stopping when a device without a configured `model` could not be identified because it reported no model. The identification now stops with an error for that device only.
+- The warning for a device that does not support MIoT requests over the local network no longer talks about a Matter accessory. It now says what to do: use the MiCloud for this device (`forceMiCloud`), or check it with **Test device** in the plugin settings or the `miot test` command.
 - Fixed the device class generator on the plugin settings page sometimes creating a broken device class, with entries outside of their method, so the class could not be loaded.
 
 
