@@ -5,6 +5,9 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## [Unreleased]
+
+
+## [2.5.0] - 2026-12-18
 ### Added
 - Added device support for the Xiaomi Robot Vacuum X20 Max (`xiaomi.vacuum.d109gl`), including local MIoT support, `Charged` dock status, `continue-sweep` resume action, side brush monitoring, and Matter operational error mapping for fault `210030` (`WaterTankEmpty`) (thanks @devy1540).
 - New CLI command `miot device <ip> -t <token>`: it checks a device completely, without starting Homebridge. It tests the connection and local MIoT like `miot test`, sets the device up the same way the plugin does in Homebridge and shows the device class the plugin uses for it and the values of the properties it reads, and checks whether the device supports LAN push updates (`localSubscribe`). With `--cloud` it sets the device up through the MiCloud instead, with the session of `miot cloud login` (or the one of the plugin with `--storage homebridge`), to check a device that the plugin uses through the MiCloud. Please add its output when you report a problem with a device.
