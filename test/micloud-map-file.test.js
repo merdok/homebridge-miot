@@ -3,6 +3,7 @@ const test = require('node:test');
 const http = require('node:http');
 const Connection = require('../lib/constants/Connection.js');
 const MiCloud = require('../lib/protocol/micloud/MiCloud.js');
+const MiCloudSession = require('../lib/protocol/micloud/MiCloudSession.js');
 const MiotDevice = require('../lib/protocol/MiotDevice.js');
 
 const logger = { info() {}, warn() {}, error() {}, debug() {}, deepDebug() {}, table() {} };
@@ -58,7 +59,7 @@ test('a stale cached session retries once with configured credentials and saves 
     assert.equal(password, 'test-password');
     this.setServiceToken({ ...token, serviceToken: 'refreshed-session' });
   });
-  device._saveReachabilitySession = async () => { saves++; };
+  t.mock.method(MiCloudSession.prototype, '_saveCachedSession', async () => { saves++; });
   await device.getMiCloudFile('test/map');
   assert.equal(requests, 2);
   assert.equal(logins, 1);
@@ -84,7 +85,7 @@ test('credentials-only map access does not opt the user into session caching', a
   const device = localDevice({ username: 'test-user', password: 'test-password', useCachedSession: false });
   t.mock.method(MiCloud.prototype, 'login', async function() { this.setServiceToken(token); });
   t.mock.method(MiCloud.prototype, 'getInterimFile', async () => Buffer.from('map'));
-  device._saveReachabilitySession = () => assert.fail('session caching is disabled');
+  t.mock.method(MiCloudSession.prototype, '_saveCachedSession', () => assert.fail('session caching is disabled'));
   await device.getMiCloudFile('test/map');
   assert.equal(device.miCloudConfig.getCachedSession(), token);
 });
@@ -92,11 +93,11 @@ test('credentials-only map access does not opt the user into session caching', a
 test('temporary session refactor preserves reachability and offline error handling', async t => {
   const device = localDevice();
   t.mock.method(MiCloud.prototype, 'getDevice', async () => ({ isOnline: true }));
-  assert.equal(await device._probeMiCloudReachability(), true);
+  assert.equal(await device._isReachableThroughMiCloud(true), true);
   t.mock.method(MiCloud.prototype, 'getDevice', async () => ({ isOnline: false }));
-  assert.equal(await device._probeMiCloudReachability(), false);
+  assert.equal(await device._isReachableThroughMiCloud(true), false);
   t.mock.method(MiCloud.prototype, 'getDevice', async () => { throw new Error('offline'); });
-  assert.equal(await device._probeMiCloudReachability(), false);
+  assert.equal(await device._isReachableThroughMiCloud(true), false);
 });
 
 test('signed map downloads omit account cookies, bound file size and hide signed URLs in errors', async t => {
@@ -139,7 +140,7 @@ test('IJAI metadata retries an expired session and keeps the configured region a
   t.mock.method(MiCloud.prototype, 'login', async function() {
     this.setServiceToken({ ...token, serviceToken: 'fresh' });
   });
-  device._saveReachabilitySession = async () => {};
+  t.mock.method(MiCloudSession.prototype, '_saveCachedSession', async () => {});
 
   const result = await device.withMiCloudSession(cloud => {
     assert.equal(cloud.country, 'cn');
