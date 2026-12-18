@@ -385,6 +385,7 @@ Just type `miot` in the console to get a list of available options. Currently av
 - `miot set-prop` -> Set the value for the specified property. Accepts property id in the format siid.piid
 - `miot action` -> Execute an action on the device. Accepts action id in the format siid.aiid
 - `miot test` -> Test the connection to a device, and check whether it can be controlled over LAN (local MIoT) and supports LAN push updates
+- `miot device` -> Set up a device like the plugin does in Homebridge, and show which device class it uses and the values it reads
 - `miot subscribe` -> Experimental: check whether a device supports LAN push updates and print the property changes and events it pushes
 - `miot tokens` -> Store and show tokens for specific devices
 - `miot cloud` -> Connect to the MiCloud, execute commands, list devices and get specific device info
@@ -444,6 +445,12 @@ miot test <ip> -t <token>
 ```
 
 If the connection test will succeed then your ip and token are correct!
+
+To see what the plugin does with a device, without starting Homebridge:
+```sh
+miot device <ip> -t <token>
+```
+It sets the device up the same way the plugin does and shows the model, the device class the plugin uses (a class for this model, a class for the device type, or a generic device), and the values of the properties it reads. Add `-m <model>` to use a configured model instead of asking the device, and `-d` to see the log of the plugin. It only uses the local network. Please add this output when you report a problem with a device.
 
 The same test is available in the Homebridge UI: open the plugin settings, click **Test device**, pick a configured device (or enter the ip and token) and click **Run test**.
 

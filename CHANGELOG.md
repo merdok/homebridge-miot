@@ -5,7 +5,11 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## [Unreleased]
+### Added
+- New CLI command `miot device <ip> -t <token>`: it sets a device up the same way the plugin does in Homebridge, without starting Homebridge, and shows the device class the plugin uses for it and the values of the properties it reads. Please add its output when you report a problem with a device.
+
 ### Changed
+- When Homebridge shuts down, every device now stops polling and reconnecting. Before, only the LAN push updates (`localSubscribe`) were ended.
 - Requires Homebridge 1.8.5 or later, or Homebridge 2. Earlier Homebridge versions do not run on Node.js 22, which this plugin now needs.
 - Updated `@homebridge/plugin-ui-utils` (used by the plugin settings page in the Homebridge UI) from 0.0.19 to 2.3.1.
 
