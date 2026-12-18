@@ -161,3 +161,18 @@ test('a poll that fails after stop() does not reconnect', async t => {
   assert.equal(counts.connects, 0);
   assert.equal(counts.polling, 0);
 });
+
+test('a connect that fails after stopRetrying() logs nothing and waits for no retry', async t => {
+  t.mock.timers.enable({ apis: ['setTimeout'] });
+  const warnings = [];
+  const connection = new MiotConnection('192.0.2.80', 'token', '4242', 'Fan', { ...noopLogger, warn: msg => warnings.push(msg) });
+  let fail;
+  connection.connect = () => new Promise((resolve, reject) => { fail = reject; });
+  const done = connection.connectWithRetry();
+  await flush();
+  connection.stopRetrying(); // e.g. Homebridge shuts down while the device is being connected
+  fail(new Error('Call to device timed out'));
+  assert.equal(await done, false);
+  assert.deepEqual(warnings, []);
+  assert.equal(connection.retryTimeout, undefined, 'no retry timer');
+});

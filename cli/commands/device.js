@@ -110,7 +110,7 @@ exports.handler = async argv => {
         if (result.properties) printProperties(result.properties);
       }
     }
-    log[level](text);
+    log[level](log.highlightConfig(text));
   }
   if (debug && result.lanInfo) {
     log.plain('');

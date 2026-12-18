@@ -71,7 +71,7 @@ exports.handler = async argv => {
   for (const { check, level, text } of result.steps) {
     if (lastCheck && check !== lastCheck) log.plain('');
     lastCheck = check;
-    log[level](text);
+    log[level](log.highlightConfig(text));
     if (check === 'connection' && result.info) {
       log.plain(`Device info:`);
       log.plain(`${chalk.bold(JSON.stringify(result.info, null, 2))}`);

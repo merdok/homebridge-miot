@@ -923,7 +923,9 @@
           container.append(`<h6 class="mt-3">${escapeHtml(titles[check] || check)}</h6>`);
           lastCheck = check;
         }
-        container.append(`<div class="alert ${levels[level] || 'alert-info'} py-2 mb-2" role="alert">${escapeHtml(text)}</div>`);
+        // config option names are marked with backticks: `localSubscribe`
+        const html = escapeHtml(text).replace(/`([^`]+)`/g, '<code>$1</code>');
+        container.append(`<div class="alert ${levels[level] || 'alert-info'} py-2 mb-2" role="alert">${html}</div>`);
       });
       container.show();
     }

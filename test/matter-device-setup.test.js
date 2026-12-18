@@ -80,7 +80,7 @@ test('the Matter connection setting chooses the connection of the device before 
   assert.equal(connection({}), null, 'HAP only: the device decides');
   assert.equal(connection({ matterMode: 'matter' }), null, 'auto: decided once the device is known');
   assert.equal(connection({ matterMode: 'hap', matterConnection: 'cloud' }), null, 'no Matter: the connection setting is ignored');
-  assert.equal(connection({ matterMode: 'matter', matterConnection: 'local' }), Connection.LOCAL);
+  assert.equal(connection({ matterMode: 'matter', matterConnection: 'local' }), Connection.AUTO, 'local first, the usual way when it fails');
   assert.equal(connection({ matterMode: 'both', matterConnection: 'cloud' }), Connection.CLOUD);
 });
 
@@ -205,9 +205,28 @@ test('a restored Matter accessory is removed when the device no longer uses Matt
   assert.equal(setup.restoredAccessory, null);
 });
 
-test('the local connection setting connects locally without switching to auto', async () => {
+test('the local connection setting tries the local connection first, like auto', async () => {
   const { setup, miotDevice } = makeSetup({ config: { matterMode: 'matter', matterConnection: 'local' } });
   await setup.prepareConnection();
-  assert.deepEqual(miotDevice.calls, ['connect'], 'the connection was set before the start');
+  assert.deepEqual(miotDevice.calls, ['setConnection:auto', 'connect']);
   assert.equal(setup.localReady, true);
+});
+
+test('a robot that requires the MiCloud keeps it with the local setting when the local connection fails', async () => {
+  // as before: "local" only switched forceMiCloud off, so a model that requires the MiCloud
+  // still used it when the local connection did not work
+  const MiotDevice = require('../lib/protocol/MiotDevice.js');
+  const md = new MiotDevice('192.0.2.60', 'token', '4242', 'viomi.vacuum.v8', 'Robot', makeLogger());
+  md.setRequiresMiCloud(true);
+  md.setConnection(new MatterDeviceSetup({ config: { matterMode: 'matter', matterConnection: 'local' }, logger: makeLogger() }).getConnection());
+  md.connection._connectToLocalDevice = async () => { throw new Error('timeout'); };
+  await assert.rejects(() => md.connect(), /timeout/);
+  assert.equal(md.shouldUseMiCloud(), true, 'the MiCloud after the failed local connection');
+
+  const working = new MiotDevice('192.0.2.61', 'token', '4243', 'viomi.vacuum.v8', 'Robot', makeLogger());
+  working.setRequiresMiCloud(true);
+  working.setConnection(Connection.AUTO);
+  working.connection._connectToLocalDevice = async () => { working.connection.localConnected = true; };
+  await working.connect();
+  assert.equal(working.shouldUseMiCloud(), false, 'stays local when it works');
 });

@@ -23,3 +23,6 @@ module.exports.plain = (...args) => {
 module.exports.table = (...args) => {
   console.table(...args);
 }
+
+// config option names marked with backticks in a text (`localSubscribe`) in cyan
+module.exports.highlightConfig = text => String(text).replace(/`([^`]+)`/g, (match, name) => chalk.cyan.bold(name));

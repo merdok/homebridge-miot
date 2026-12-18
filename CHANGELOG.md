@@ -10,6 +10,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - New CLI command `miot device <ip> -t <token>`: it checks a device completely, without starting Homebridge. It tests the connection and local MIoT like `miot test`, sets the device up the same way the plugin does in Homebridge and shows the device class the plugin uses for it and the values of the properties it reads, and checks whether the device supports LAN push updates (`localSubscribe`). Please add its output when you report a problem with a device.
 
 ### Changed
+- A device that answers MIoT property requests over the local network with "method not found" now stops the polling right away with the warning that it does not support local MIoT, instead of failing and reconnecting over and over.
 - When Homebridge shuts down, every device now stops polling and reconnecting. Before, only the LAN push updates (`localSubscribe`) were ended.
 - Requires Homebridge 1.8.5 or later, or Homebridge 2. Earlier Homebridge versions do not run on Node.js 22, which this plugin now needs.
 - **Test device** in the plugin settings now shows the same report as `miot device`, so it also tells how the plugin sets the device up (the device class and how many values it reads).

@@ -204,6 +204,7 @@ test('miot device checks the connection, local MIoT, the plugin setup and LAN pu
   assert.match(out, /Local MIoT\n.*Local MIoT works/);
   assert.match(out, /Plugin\n {2}Model:/, 'the plugin section shows the device');
   assert.match(out, /LAN push updates\n.*LAN push updates are supported/);
+  assert.match(out, /You can enable localSubscribe for this device\./, 'the config name without its backticks');
   assert.equal(code, 0, out);
   assert.match(out, /Model: +zhimi\.fan\.za5/);
   assert.match(out, /Name: +Smartmi Standing Fan 3/);
