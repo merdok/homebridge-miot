@@ -6,6 +6,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 ### Added
+- Added device support for the Xiaomi Robot Vacuum X20 Max (`xiaomi.vacuum.d109gl`), including local MIoT support, `Charged` dock status, `continue-sweep` resume action, side brush monitoring, and Matter operational error mapping for fault `210030` (`WaterTankEmpty`) (thanks @devy1540).
 - New CLI command `miot device <ip> -t <token>`: it sets a device up the same way the plugin does in Homebridge, without starting Homebridge, and shows the device class the plugin uses for it and the values of the properties it reads. Please add its output when you report a problem with a device.
 
 ### Changed
@@ -14,6 +15,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Updated `@homebridge/plugin-ui-utils` (used by the plugin settings page in the Homebridge UI) from 0.0.19 to 2.3.1.
 
 ### Fixed
+- Robot cleaners using Matter now tell the Home app (or another Matter controller) what the error is (e.g. water tank empty) when they report a fault or become unreachable, and clear it again once the robot recovers (thanks @devy1540).
 - Fixed a device without `ip` or `token` in the config stopping the setup of all devices listed after it. Such a device is now skipped with a clear error, and the other devices are set up as usual.
 - Fixed Homebridge stopping when a device without a configured `model` could not be identified because it reported no model. The identification now stops with an error for that device only.
 - The warning for a device that does not support MIoT requests over the local network no longer talks about a Matter accessory. It now says what to do: use the MiCloud for this device (`forceMiCloud`), or check it with **Test device** in the plugin settings or the `miot test` command.
