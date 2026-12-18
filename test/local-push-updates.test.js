@@ -85,43 +85,46 @@ function makeLocalDevice({ localSubscribe = true, cloud = false } = {}) {
 
 test('the subscription only starts when enabled and connected locally', () => {
   const disabled = makeLocalDevice({ localSubscribe: false });
-  disabled._startLocalSubscription();
-  assert.equal(disabled.localSubscriber, null);
+  disabled.connection.startPushUpdates();
+  assert.equal(disabled.connection.localSubscriber, null);
 
   const cloud = makeLocalDevice({ cloud: true });
-  cloud._startLocalSubscription();
-  assert.equal(cloud.localSubscriber, null);
+  cloud.connection.startPushUpdates();
+  assert.equal(cloud.connection.localSubscriber, null);
 
   const local = makeLocalDevice();
-  local._startLocalSubscription();
-  assert.ok(local.localSubscriber, 'subscriber created');
-  assert.equal(local.localSubscriber.running, true);
-  local.localSubscriber.stop();
+  local.connection.startPushUpdates();
+  assert.ok(local.connection.localSubscriber, 'subscriber created');
+  assert.equal(local.connection.localSubscriber.running, true);
+  local.connection.localSubscriber.stop();
 });
 
-test('a stopped device does not start the subscription again', () => {
+test('a stopped device does not start the subscription again', async () => {
   const device = makeLocalDevice();
-  device._startLocalSubscription();
-  const subscriber = device.localSubscriber;
+  device._doInitialPropertiesFetch = async () => true;
+  device._pollDeviceProperties = () => {};
+  await device._startPropertyPolling();
+  const subscriber = device.connection.localSubscriber;
+  assert.equal(subscriber.running, true, 'started with the polling');
   device.stop();
   assert.equal(subscriber.running, false);
-  device._startLocalSubscription(); // e.g. a reconnect that was still running
+  await device._startPropertyPolling(); // e.g. an initial fetch that was still running
   assert.equal(subscriber.running, false);
 });
 
 test('setLocalSubscribe only accepts true', () => {
   const device = makeDevice();
   device.setLocalSubscribe('yes');
-  assert.equal(device.localSubscribe, false);
+  assert.equal(device.isLocalSubscribeEnabled(), false);
   device.setLocalSubscribe(true);
-  assert.equal(device.localSubscribe, true);
+  assert.equal(device.isLocalSubscribeEnabled(), true);
 });
 
 test('pushes from the subscriber reach the device, and disconnect stops the subscriber', async () => {
   const device = makeLocalDevice();
   const pushes = record(device, Events.MIOT_DEVICE_PROPERTIES_PUSHED);
-  device._startLocalSubscription();
-  const subscriber = device.localSubscriber;
+  device.connection.startPushUpdates();
+  const subscriber = device.connection.localSubscriber;
   device.connection.miioProtocol.emit('push', '192.0.2.20', { id: 1, method: 'properties_changed', params: [{ siid: 2, piid: 1, value: true }] });
   assert.equal(pushes.length, 1);
 
@@ -130,9 +133,34 @@ test('pushes from the subscriber reach the device, and disconnect stops the subs
   assert.equal(device.connection.miioProtocol.listenerCount('push'), 0);
 
   device.connection.localConnected = true; // reconnected
-  device._startLocalSubscription(); // reuses the same subscriber
-  assert.equal(device.localSubscriber, subscriber);
+  device.connection.startPushUpdates(); // reuses the same subscriber
+  assert.equal(device.connection.localSubscriber, subscriber);
   assert.equal(subscriber.running, true);
-  device.stopLocalSubscription();
+  device.stop(); // unsubscribes
   assert.equal(subscriber.running, false);
+});
+
+test('a pushed event reaches the device', () => {
+  const device = makeLocalDevice();
+  const events = record(device, Events.MIOT_DEVICE_EVENT_OCCURRED);
+  device.connection.startPushUpdates();
+  device.connection.miioProtocol.emit('push', '192.0.2.20', { id: 2, method: 'event_occured', params: { siid: 6, eiid: 1, arguments: [{ piid: 6, value: 3 }] } });
+  assert.equal(events.length, 1);
+  assert.equal(events[0][0].getName(), 'custom-service:fault');
+  device.stop();
+});
+
+test('stop() tells the device to stop pushing, a disconnect does not', () => {
+  const device = makeLocalDevice();
+  device.connection.startPushUpdates();
+  const subscriber = device.connection.localSubscriber;
+  subscriber.subscribedTimestamp = 1234; // subscribed
+  device._disconnect();
+  assert.ok(!device.connection.miioProtocol.calls.includes('miIO.unsub'), 'kept for the reconnect');
+
+  device.connection.localConnected = true;
+  device.connection.startPushUpdates();
+  subscriber.subscribedTimestamp = 1234;
+  device.stop();
+  assert.ok(device.connection.miioProtocol.calls.includes('miIO.unsub'));
 });

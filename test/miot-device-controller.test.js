@@ -82,7 +82,7 @@ test('the MiotDevice gets the settings of the config', async t => {
   assert.equal(miotDevice.getDeviceId(), '77');
   assert.equal(miotDevice.model, 'zhimi.fan.za5');
   assert.equal(miotDevice.pollingInterval, 20000);
-  assert.equal(miotDevice.localSubscribe, true);
+  assert.equal(miotDevice.isLocalSubscribeEnabled(), true);
   assert.equal(miotDevice.connection.localDiscovery, true);
   assert.equal(miotDevice.connection.miCloudConfig.getUsername(), 'me');
 });
