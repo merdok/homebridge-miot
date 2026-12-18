@@ -228,3 +228,11 @@ test('miot device reports a device that does not answer', async () => {
   assert.match(out, /Could not connect to the device at 127\.0\.0\.2: .*Make sure the ip and token are correct\./);
   assert.doesNotMatch(out, /Plugin/, 'no plugin setup without a connection');
 });
+
+test('miot device --cloud needs a MiCloud session from miot cloud login', async () => {
+  const { code, out } = await runCli(['device', IP, '-t', TOKEN, '--cloud']);
+  noCrash(out);
+  assert.equal(code, 1, out);
+  assert.match(out, /No MiCloud session found \(cli\)! Log in first with miot cloud login\./);
+  assert.equal(device.requests.length, 0, 'nothing sent to the device');
+});

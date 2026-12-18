@@ -2,6 +2,8 @@ const log = require('../log');
 const chalk = require('chalk');
 const envPaths = require('env-paths');
 const MiioProtocolHelper = require('../../lib/tools/MiioProtocolHelper');
+const MiCloudHelper = require('../../lib/tools/MiCloudHelper');
+const { getSession } = require('../utils/cloud-session');
 const MiotSpecFetcher = require('../../lib/spec/MiotSpecFetcher');
 const { runDeviceReport } = require('../../lib/tools/DeviceCheck');
 
@@ -39,6 +41,34 @@ exports.builder = {
     type: 'number',
     description: 'Timeout of the connection check in milliseconds'
   },
+  cloud: {
+    required: false,
+    type: 'boolean',
+    description: 'Set the device up through the MiCloud instead of the local network, with the session of miot cloud login'
+  },
+  storage: {
+    required: false,
+    type: 'string',
+    choices: ['cli', 'homebridge'],
+    default: 'cli',
+    description: 'With --cloud: the cached MiCloud session to use, the one of the miot CLI or the one of the plugin in Homebridge'
+  },
+  'homebridge-storage': {
+    required: false,
+    type: 'string',
+    description: 'With --storage homebridge: the Homebridge storage path (by default it is searched for)'
+  },
+  country: {
+    required: false,
+    alias: 'c',
+    type: 'string',
+    description: 'With --cloud: the MiCloud country (by default the one set with miot cloud country)'
+  },
+  did: {
+    required: false,
+    type: 'string',
+    description: 'With --cloud: the device id (by default it is read from the device)'
+  },
   debug: {
     required: false,
     alias: 'd',
@@ -56,7 +86,9 @@ function printInfo(info) {
   log.plain(`  Firmware:      ${info.firmware || '-'}`);
   log.plain(`  Device type:   ${info.type}`);
   log.plain(`  Device class:  ${info.deviceClass.text}`);
-  if (info.requiresMiCloud) {
+  if (info.transport === 'cloud') {
+    log.plain(`  Connection:    MiCloud`);
+  } else if (info.requiresMiCloud) {
     log.plain(`  Connection:    ${chalk.yellow('the plugin uses the MiCloud for this model; read over the local network here')}`);
   } else {
     log.plain(`  Connection:    local network`);
@@ -73,7 +105,7 @@ function printProperties(properties) {
 }
 
 exports.handler = async argv => {
-  const { ip, token, model, wait, retries, timeout, debug } = argv;
+  const { ip, token, model, wait, retries, timeout, debug, cloud, storage, homebridgeStorage, country, did } = argv;
 
   const storedToken = MiioProtocolHelper.getStoredToken(ip);
   if (!storedToken && !token) {
@@ -85,7 +117,17 @@ exports.handler = async argv => {
   const plain = message => debug && log.plain(chalk.gray(message));
   MiioProtocolHelper.logger.setDeepDebugLogEnabled(!!debug);
 
-  log.info(`Checking the device at ${chalk.yellow(ip)}...`);
+  let miCloud = null;
+  if (cloud) {
+    const { tokenJson } = getSession(storage, homebridgeStorage);
+    if (!tokenJson) {
+      log.error(`No MiCloud session found (${storage})! Log in first with ${chalk.cyan('miot cloud login')}.`);
+      process.exit(1);
+    }
+    miCloud = { session: tokenJson, country: country || MiCloudHelper.getDefaultCountry() || 'cn', deviceId: did };
+  }
+
+  log.info(`Checking the device at ${chalk.yellow(ip)}${cloud ? ' through the MiCloud' : ''}...`);
   const result = await runDeviceReport({
     protocol: MiioProtocolHelper.miioProtocol,
     ip,
@@ -96,7 +138,8 @@ exports.handler = async argv => {
     timeoutMs: wait * 1000,
     retries,
     timeout,
-    fetchSpec: model => MiotSpecFetcher.fetchMiotSpecByModel(model, true)
+    fetchSpec: model => MiotSpecFetcher.fetchMiotSpecByModel(model, true),
+    miCloud
   });
 
   let lastCheck = null;

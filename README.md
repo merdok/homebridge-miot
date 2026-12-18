@@ -385,7 +385,7 @@ Just type `miot` in the console to get a list of available options. Currently av
 - `miot set-prop` -> Set the value for the specified property. Accepts property id in the format siid.piid
 - `miot action` -> Execute an action on the device. Accepts action id in the format siid.aiid
 - `miot test` -> Test the connection to a device, and check whether it can be controlled over LAN (local MIoT) and supports LAN push updates
-- `miot device` -> Check a device completely: the connection, local MIoT, how the plugin sets it up in Homebridge (the device class and the values it reads) and LAN push updates. Add its output when you report a problem with a device
+- `miot device` -> Check a device completely: the connection, local MIoT, how the plugin sets it up in Homebridge (the device class and the values it reads) and LAN push updates. With `--cloud` the device is set up through the MiCloud instead, with the session of `miot cloud login`. Add its output when you report a problem with a device
 - `miot subscribe` -> Experimental: check whether a device supports LAN push updates and print the property changes and events it pushes
 - `miot tokens` -> Store and show tokens for specific devices
 - `miot cloud` -> Connect to the MiCloud, execute commands, list devices and get specific device info
