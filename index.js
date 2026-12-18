@@ -3,14 +3,13 @@ const MiotDevice = require('./lib/protocol/MiotDevice.js');
 const DeviceFactory = require('./lib/factories/DeviceFactory.js');
 const MiotSpecUtils = require('./lib/utils/MiotSpecUtils.js');
 const DevTypes = require('./lib/constants/DevTypes.js');
-const Constants = require('./lib/constants/Constants.js');
 const Logger = require('./lib/utils/Logger.js');
 const Events = require('./lib/constants/Events.js');
 const {
   MiotNameResolver,
-  resolveConfiguredNameLanguage,
   resolveUrn,
 } = require('./lib/utils/MiotNameResolver.js');
+const DeviceConfig = require('./lib/platform/DeviceConfig.js');
 const { MATTER_MODE_HAP, getMatterMode, isMatterReady } = require('./lib/matter/MatterExposure.js');
 const MatterDeviceSetup = require('./lib/matter/MatterDeviceSetup.js');
 const MatterStorage = require('./lib/matter/MatterStorage.js');
@@ -27,11 +26,6 @@ function getUuidSeed(config = {}) {
   return config.token + config.ip + (config.deviceId || '') + PLATFORM_NAME;
 }
 
-// The config entries a device cannot be created without.
-function getMissingDeviceInfo(config = {}) {
-  return ['ip', 'token'].filter(key => !config[key]);
-}
-
 module.exports = function(homebridge) {
   Homebridge = homebridge;
   homebridge.registerPlatform(PLUGIN_NAME, PLATFORM_NAME, miotPlatform, true);
@@ -44,67 +38,32 @@ class miotDeviceController {
     this.config = config;
     this.api = api;
 
-    this.logger = new Logger(log, config.name);
-
     // configuration (ip and token are checked by the platform before a controller is created)
-    this.name = config.name;
-    this.ip = config.ip;
-    this.token = config.token;
-    this.deviceId = config.deviceId;
-    this.model = config.model;
-    this.miCloudConfig = {};
-    this.miCloudConfig.global = globalmicloudconfig;
-    this.miCloudConfig.device = config.micloud;
-    this.localizationLanguage = resolveConfiguredNameLanguage({
-      deviceNameLanguage: config.nameLanguage,
-      globalNameLanguage,
-      deviceMiCloudConfig: config.micloud,
+    this.deviceConfig = new DeviceConfig(config, {
+      storagePath: api.user.storagePath(),
       globalMiCloudConfig: globalmicloudconfig,
+      globalNameLanguage
     });
-    this.pollingInterval = config.pollingInterval || Constants.DEFAULT_POLLING_INTERVAL;
-    if (this.pollingInterval < 500) {
-      this.pollingInterval = this.pollingInterval * 1000; // if less then 500 then probably those are seconds so multiply by 1000 to convert to miliseconds
-    }
-    this.propertyChunkSize = config.propertyChunkSize;
-    this.prefsDir = config.prefsDir || api.user.storagePath() + '/.xiaomiMiot/';
-    this.isCustomAccessory = config.customAccessory;
-    if (this.isCustomAccessory === undefined) {
-      this.isCustomAccessory = false;
-    }
-    this.deepDebugLog = config.deepDebugLog;
-    if (this.deepDebugLog === undefined) {
-      this.deepDebugLog = false;
-    }
-    this.silentLog = config.silentLog;
-    if (this.silentLog === undefined) {
-      this.silentLog = false;
-    }
-    this.deviceEnabled = config.deviceEnabled;
-    if (this.deviceEnabled === undefined) {
-      this.deviceEnabled = true;
-    }
+    this.name = this.deviceConfig.getName();
+    this.ip = this.deviceConfig.getIp();
+    this.token = this.deviceConfig.getToken();
+    this.deviceId = this.deviceConfig.getDeviceId();
+    this.model = this.deviceConfig.getModel();
+    this.localizationLanguage = this.deviceConfig.getNameLanguage();
+    this.pollingInterval = this.deviceConfig.getPollingInterval();
+    this.propertyChunkSize = this.deviceConfig.getPropertyChunkSize();
+    this.isCustomAccessory = this.deviceConfig.isCustomAccessory();
+    this.deviceEnabled = this.deviceConfig.isEnabled();
+    this.prefsDir = this.deviceConfig.getPrefsDir();
+    this.specDir = this.deviceConfig.getSpecDir();
+    this.localizationDir = this.deviceConfig.getLocalizationDir();
+    this.deviceInfoFile = this.deviceConfig.getDeviceInfoFile();
+    this.cachedMiCloudSessionFile = this.deviceConfig.getMiCloudSessionFile();
 
+    this.logger = new Logger(log, this.name);
     this.logger.info(`Got device configuration, initializing device with name: ${this.name}`);
-
-    // set deep debug log
-    this.logger.setDeepDebugLogEnabled(this.deepDebugLog);
-    this.logger.setSilentLogEnabled(this.silentLog);
-
-    // check if prefs directory ends with a /, if not then add it
-    if (this.prefsDir.endsWith('/') === false) {
-      this.prefsDir = this.prefsDir + '/';
-    }
-
-    // spec dir to store device specs
-    this.specDir = this.prefsDir + 'spec/';
-    this.localizationDir = this.specDir + 'localization/';
-
-    // create device model info file name
-    this.deviceInfoFile = this.prefsDir + 'info_' + this.ip.split('.').join('') + '_' + this.token;
-
-    // create cached micloud session file name
-    this.cachedMiCloudSessionFile = api.user.storagePath() + Constants.MICLOUD_SESSION_CACHE_LOCATION;
-    this.miCloudConfig.cachedSessionFile = this.cachedMiCloudSessionFile;
+    this.logger.setDeepDebugLogEnabled(this.deviceConfig.isDeepDebugLogEnabled());
+    this.logger.setSilentLogEnabled(this.deviceConfig.isSilentLogEnabled());
 
     // generate uuid
     const uuidSeed = getUuidSeed(config);
@@ -116,11 +75,11 @@ class miotDeviceController {
       api,
       logger: this.logger,
       uuid: Homebridge.hap.uuid.generate(uuidSeed + ':matter'),
-      roomCacheFile: this.prefsDir + 'matter_rooms_' + this.ip.split('.').join('') + '_' + this.token + '.json',
+      roomCacheFile: this.prefsDir + 'matter_rooms_' + this.deviceConfig.getFileId() + '.json',
       pluginName: PLUGIN_NAME,
       platformName: PLATFORM_NAME
     });
-    this.miCloudConfig.device = this.matter.adjustMiCloudConfig(config.micloud);
+    this.miCloudConfig = this.deviceConfig.createMiCloudConfig(this.matter.adjustMiCloudConfig(config.micloud));
 
     // prepare variables
     this.miotDevice = undefined;
@@ -398,7 +357,7 @@ class miotPlatform {
     if (this.config.devices && Array.isArray(this.config.devices)) {
       for (let deviceConfig of this.config.devices) {
         if (!deviceConfig) continue;
-        const missing = getMissingDeviceInfo(deviceConfig);
+        const missing = DeviceConfig.getMissingInfo(deviceConfig);
         if (missing.length > 0) {
           this.log.error(`Skipping the device ${deviceConfig.name || '(no name)'}: ${missing.map(key => `'${key}'`).join(' and ')} ${missing.length > 1 ? 'are' : 'is'} required but not defined. Please check your device config!`);
           continue;
