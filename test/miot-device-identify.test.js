@@ -14,11 +14,11 @@ function makeDevice(reportedModel, { cloud = false } = {}) {
   const record = level => msg => logs.push({ level, msg: String(msg) });
   const logger = { info: record('info'), warn: record('warn'), error: record('error'), debug: record('debug'), deepDebug() {} };
   const device = new MiotDevice('192.0.2.1', 'token', '123', undefined, 'Fan', logger);
-  device.shouldUseMiCloud = () => cloud;
-  device._connectToLocalDevice = async () => {};
-  device._connectToCloudDevice = async () => {};
-  device.getDeviceInfo = () => ({ model: reportedModel });
-  device.getCloudDeviceInfo = () => ({ model: reportedModel });
+  device.connection.shouldUseMiCloud = () => cloud;
+  device.connection._connectToLocalDevice = async () => {};
+  device.connection._connectToCloudDevice = async () => {};
+  device.connection.getDeviceInfo = () => ({ model: reportedModel });
+  device.connection.getCloudDeviceInfo = () => ({ model: reportedModel });
   device._runTimeoutAction = () => assert.fail('an unknown model must not be retried');
   return { device, logs };
 }

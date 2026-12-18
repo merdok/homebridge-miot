@@ -13,9 +13,9 @@ const actions = calls => calls.filter(([method]) => method === 'action');
 async function setup() {
   const miot = new MiotDevice('192.0.2.18', 'token', '12345', 'ijai.vacuum.v3', 'Robot', logger);
   const calls = [];
-  miot.localConnected = true;
+  miot.connection.localConnected = true;
   miot.pollProperties = async () => {};
-  miot.miioProtocol.send = async (_ip, method, params) => {
+  miot.connection.miioProtocol.send = async (_ip, method, params) => {
     calls.push([method, params]);
     return method === 'action' ? { code: 0 } : params.map(p => ({ ...p, code: 0 }));
   };
@@ -67,10 +67,10 @@ test('an empty selection starts whole-home cleaning and invalid room IDs are rej
 test('set-room-clean keeps positional inputs over MiCloud', async () => {
   const { vacuum, miot } = await setup();
   const cloudCalls = [];
-  miot.localConnected = false;
-  miot.shouldUseMiCloud = () => true; // a robot that is set up for the MiCloud
-  miot.isConnectedToCloud = () => true;
-  miot.miCloud = { miotAction: async params => { cloudCalls.push(params); return { code: 0 }; } };
+  miot.connection.localConnected = false;
+  miot.connection.shouldUseMiCloud = () => true; // a robot that is set up for the MiCloud
+  miot.connection.isConnectedToCloud = () => true;
+  miot.connection.miCloud = { miotAction: async params => { cloudCalls.push(params); return { code: 0 }; } };
   await vacuum.startRoomCleaning(['16']);
   assert.deepEqual(cloudCalls, [{ did: '12345', siid: 7, aiid: 3, in: ['16', 0, 1] }]);
 });

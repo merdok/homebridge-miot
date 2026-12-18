@@ -17,10 +17,10 @@ function makeCloudRobot({ cloudConnected = true } = {}) {
   md.addActionByString('vacuum:start-sweep', '{"siid":2,"aiid":1,"type":"urn:x:action:start-sweep:1:x:1","description":"Start Sweep","in":[],"out":[]}');
 
   const calls = [];
-  md.isConnectedToLocalDevice = () => false;
-  md.isConnectedToCloud = () => cloudConnected;
-  md.shouldUseMiCloud = () => true;
-  md.miCloud = {
+  md.connection.isConnectedToLocalDevice = () => false;
+  md.connection.isConnectedToCloud = () => cloudConnected;
+  md.connection.shouldUseMiCloud = () => true;
+  md.connection.miCloud = {
     miotAction: async (params) => { calls.push(['action', params]); return { code: 0 }; },
     miotSetProps: async (params) => { calls.push(['set', params]); return [{ code: 0 }]; },
     miioCall: async (did, method, params) => { calls.push(['miio', did, method, params]); return ['ok']; }

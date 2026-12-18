@@ -2,7 +2,7 @@ const assert = require('node:assert/strict');
 const test = require('node:test');
 const { EventEmitter } = require('node:events');
 const discovery = require('../lib/protocol/miio/MiioDiscovery.js');
-const MiotDevice = require('../lib/protocol/MiotDevice.js');
+const MiotConnection = require('../lib/protocol/MiotConnection.js');
 
 const interfaces = { eth0: [{ address: '192.168.1.10', netmask: '255.255.255.0', internal: false }] };
 const hello = id => {
@@ -68,12 +68,11 @@ test('socket failures close discovery cleanly', async () => {
   assert.equal(socket.closed, true);
 });
 
+// the local connection of a device with discovery enabled, with a fake miIO protocol
 function device() {
-  const instance = Object.create(MiotDevice.prototype);
+  const instance = new MiotConnection('192.0.2.1', 'secret', '123', 'Test', { debug() {}, info() {} });
+  instance.setLocalDiscovery(true);
   Object.assign(instance, {
-    ip: '192.0.2.1', token: 'secret', deviceId: '123', localDiscovery: true, localConnected: false,
-    logger: { debug() {}, info() {} }, emit() {},
-    isConnectedToLocalDevice() { return this.localConnected; },
     async _localDeviceSetup() {},
     miioProtocol: { updateDevice() {}, async handshake() {}, getDevice() { return { did: 123 }; } },
     async _getLocalDeviceInfo() { return { model: 'xiaomi.airp.cpa4' }; }

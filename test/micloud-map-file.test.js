@@ -11,14 +11,14 @@ const token = { ssecurity: 'test-security', userId: 'test-user', serviceToken: '
 
 function localDevice(deviceConfig = { useCachedSession: true }) {
   const device = new MiotDevice('127.0.0.1', 'test-token', 'test-device', 'dreame.vacuum.p2009', 'Robot', logger);
-  device.localConnected = true;
+  device.connection.localConnected = true;
   device.setMiCloudConfig({ global: { country: 'us' }, device: deviceConfig, cachedSession: token });
   return device;
 }
 
 test('map downloads reuse the configured session and region without changing the control client', async t => {
   const device = localDevice();
-  const controlClient = device.miCloud;
+  const controlClient = device.connection.miCloud;
   t.mock.method(MiCloud.prototype, 'getInterimFile', async function(objectName) {
     assert.equal(objectName, 'test/map');
     assert.equal(this.country, 'us');
@@ -27,8 +27,8 @@ test('map downloads reuse the configured session and region without changing the
   });
   t.mock.method(MiCloud.prototype, 'login', () => assert.fail('cached session should be reused'));
   assert.equal((await device.getMiCloudFile('test/map')).toString(), 'map');
-  assert.equal(device.miCloud, controlClient);
-  assert.equal(device.localConnected, true);
+  assert.equal(device.connection.miCloud, controlClient);
+  assert.equal(device.connection.localConnected, true);
   assert.equal(device.shouldUseMiCloud(), false);
 });
 
@@ -64,7 +64,7 @@ test('a stale cached session retries once with configured credentials and saves 
   assert.equal(requests, 2);
   assert.equal(logins, 1);
   assert.equal(saves, 1);
-  assert.equal(device.miCloudConfig.getCachedSession().serviceToken, 'refreshed-session');
+  assert.equal(device.connection.miCloudConfig.getCachedSession().serviceToken, 'refreshed-session');
 });
 
 test('cached-session-only failures propagate without login attempts or changing local connectivity', async t => {
@@ -72,7 +72,7 @@ test('cached-session-only failures propagate without login attempts or changing 
   t.mock.method(MiCloud.prototype, 'getInterimFile', async () => { throw new Error('expired session'); });
   t.mock.method(MiCloud.prototype, 'login', () => assert.fail('no credentials configured'));
   await assert.rejects(device.getMiCloudFile('test/map'), /expired session/);
-  assert.equal(device.localConnected, true);
+  assert.equal(device.connection.localConnected, true);
 });
 
 test('sessions without cache opt-in cannot make map requests', async t => {
@@ -87,17 +87,17 @@ test('credentials-only map access does not opt the user into session caching', a
   t.mock.method(MiCloud.prototype, 'getInterimFile', async () => Buffer.from('map'));
   t.mock.method(MiCloudSession.prototype, '_saveCachedSession', () => assert.fail('session caching is disabled'));
   await device.getMiCloudFile('test/map');
-  assert.equal(device.miCloudConfig.getCachedSession(), token);
+  assert.equal(device.connection.miCloudConfig.getCachedSession(), token);
 });
 
 test('temporary session refactor preserves reachability and offline error handling', async t => {
   const device = localDevice();
   t.mock.method(MiCloud.prototype, 'getDevice', async () => ({ isOnline: true }));
-  assert.equal(await device._isReachableThroughMiCloud(true), true);
+  assert.equal(await device.connection._isReachableThroughMiCloud(true), true);
   t.mock.method(MiCloud.prototype, 'getDevice', async () => ({ isOnline: false }));
-  assert.equal(await device._isReachableThroughMiCloud(true), false);
+  assert.equal(await device.connection._isReachableThroughMiCloud(true), false);
   t.mock.method(MiCloud.prototype, 'getDevice', async () => { throw new Error('offline'); });
-  assert.equal(await device._isReachableThroughMiCloud(true), false);
+  assert.equal(await device.connection._isReachableThroughMiCloud(true), false);
 });
 
 test('signed map downloads omit account cookies, bound file size and hide signed URLs in errors', async t => {
@@ -135,7 +135,7 @@ test('signed map downloads omit account cookies, bound file size and hide signed
 test('IJAI metadata retries an expired session and keeps the configured region and transport', async t => {
   const device = localDevice({ country: 'cn', username: 'user', password: 'password',
     useCachedSession: true, unencryptedRequests: true });
-  const controlClient = device.miCloud;
+  const controlClient = device.connection.miCloud;
   const sessions = [];
   t.mock.method(MiCloud.prototype, 'login', async function() {
     this.setServiceToken({ ...token, serviceToken: 'fresh' });
@@ -152,8 +152,8 @@ test('IJAI metadata retries an expired session and keeps the configured region a
   assert.equal(result, 'map');
   assert.deepEqual(sessions, [token.serviceToken, 'fresh']);
   assert.equal(MiCloud.prototype.login.mock.callCount(), 1);
-  assert.equal(device.miCloud, controlClient);
-  assert.equal(device.localConnected, true);
+  assert.equal(device.connection.miCloud, controlClient);
+  assert.equal(device.connection.localConnected, true);
 
   // the connection only decides where the requests go, the MiCloud metadata stays available
   device.setConnection(Connection.LOCAL);

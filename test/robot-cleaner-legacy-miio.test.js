@@ -34,9 +34,9 @@ function makeLegacyRobot(miio = {}) {
   md.addPropertyByString('battery:charging-state', '{"siid":3,"piid":2,"type":"urn:miot-spec-v2:property:charging-state:00000015:roborock-s5:1","description":"Charging State","format":"uint8","access":["read","notify"],"valueList":[{"value":1,"description":"Charging"},{"value":2,"description":"Not Charging"}]}');
 
   const sent = [];
-  md.localConnected = true;
-  md.shouldUseMiCloud = () => false;
-  md.miioProtocol = {
+  md.connection.localConnected = true;
+  md.connection.shouldUseMiCloud = () => false;
+  md.connection.miioProtocol = {
     devices: {},
     async send(ip, method, params) {
       sent.push([ip, method, params]);
@@ -151,7 +151,7 @@ test('the legacy states map to the robot status values', () => {
 
 test('connecting needs miIO.info, get_status does not replace it', async () => {
   const { md, sent } = makeLegacyRobot({ get_status: [{ state: 8 }] });
-  await assert.rejects(() => md._getLocalDeviceInfo(), /miIO.info timed out/);
+  await assert.rejects(() => md.connection._getLocalDeviceInfo(), /miIO.info timed out/);
   assert.deepEqual(sent, []);
 });
 
@@ -174,7 +174,7 @@ test('detectLocalCapabilities finds nothing on a robot without the legacy method
 
 test('detectLocalCapabilities does nothing without a local connection', async () => {
   const { md, robot, sent } = makeLegacyRobot({ get_status: [{ state: 8 }] });
-  md.localConnected = false;
+  md.connection.localConnected = false;
   await robot.detectLocalCapabilities();
   assert.deepEqual(sent, []);
   assert.equal(robot.legacyMiioSupported, false);
@@ -198,9 +198,9 @@ test('a MiCloud robot that also has a local connection sends its commands throug
   const { md, robot, sent } = makeLegacyRobot();
   md.addActionByString('vacuum:start-sweep', '{"siid":2,"aiid":1,"type":"urn:miot-spec-v2:action:start-sweep:00002804:roborock-s5:1","description":"Start Sweep","in":[],"out":[]}');
   const cloudCalls = [];
-  md.shouldUseMiCloud = () => true;
-  md.isConnectedToCloud = () => true;
-  md.miCloud = { miotAction: async params => { cloudCalls.push(params); return { code: 0 }; } };
+  md.connection.shouldUseMiCloud = () => true;
+  md.connection.isConnectedToCloud = () => true;
+  md.connection.miCloud = { miotAction: async params => { cloudCalls.push(params); return { code: 0 }; } };
   await robot.fireActionStrict(robot.startSweepAction());
   assert.deepEqual(sent, []);
   assert.equal(cloudCalls.length, 1);

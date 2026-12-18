@@ -75,10 +75,10 @@ function fakeProtocol() {
 
 function makeLocalDevice({ localSubscribe = true, cloud = false } = {}) {
   const device = makeDevice();
-  device.miioProtocol = fakeProtocol();
-  device.localConnected = true;
+  device.connection.miioProtocol = fakeProtocol();
+  device.connection.localConnected = true;
   device.started = true; // as after startPropertyPolling()
-  device.shouldUseMiCloud = () => cloud;
+  device.connection.shouldUseMiCloud = () => cloud;
   device.setLocalSubscribe(localSubscribe);
   return device;
 }
@@ -122,14 +122,14 @@ test('pushes from the subscriber reach the device, and disconnect stops the subs
   const pushes = record(device, Events.MIOT_DEVICE_PROPERTIES_PUSHED);
   device._startLocalSubscription();
   const subscriber = device.localSubscriber;
-  device.miioProtocol.emit('push', '192.0.2.20', { id: 1, method: 'properties_changed', params: [{ siid: 2, piid: 1, value: true }] });
+  device.connection.miioProtocol.emit('push', '192.0.2.20', { id: 1, method: 'properties_changed', params: [{ siid: 2, piid: 1, value: true }] });
   assert.equal(pushes.length, 1);
 
   device._disconnect();
   assert.equal(subscriber.running, false);
-  assert.equal(device.miioProtocol.listenerCount('push'), 0);
+  assert.equal(device.connection.miioProtocol.listenerCount('push'), 0);
 
-  device.localConnected = true; // reconnected
+  device.connection.localConnected = true; // reconnected
   device._startLocalSubscription(); // reuses the same subscriber
   assert.equal(device.localSubscriber, subscriber);
   assert.equal(subscriber.running, true);

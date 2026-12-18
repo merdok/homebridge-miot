@@ -17,7 +17,7 @@ function makeDevice() {
   md.createServiceByString('{"siid":2,"type":"urn:miot-spec-v2:service:fan:00007808:zhimi-za5:1","description":"Fan"}');
   md.addPropertyByString('fan:on', '{"siid":2,"piid":1,"type":"urn:miot-spec-v2:property:on:00000006:zhimi-za5:1","description":"Switch Status","format":"bool","access":["read","write","notify"]}');
   md.addActionByString('fan:toggle', '{"siid":2,"aiid":1,"type":"urn:miot-spec-v2:action:toggle:00002811:zhimi-za5:1","description":"Toggle","in":[],"out":[]}');
-  md.localConnected = true;
+  md.connection.localConnected = true;
   const emitted = [];
   for (const event of [Events.MIOT_DEVICE_PROPERTY_VALUE_SET, Events.MIOT_DEVICE_ACTION_EXECUTED, Events.MIOT_DEVICE_METHOD_EXECUTED]) {
     md.on(event, arg => emitted.push([event, arg]));
@@ -43,7 +43,7 @@ test('setProperty throws when the device does not accept the value', async () =>
 
 test('setProperty throws when the device is not connected', async () => {
   const { md } = makeDevice();
-  md.localConnected = false;
+  md.connection.localConnected = false;
   md.setMiotProperties = async () => assert.fail('not sent');
   await assert.rejects(() => md.setProperty(md.getProperty('fan:on'), true), /Device not connected/);
 });
@@ -105,8 +105,8 @@ test('executeAction sends named inputs, or what the encoder makes of them for th
   md.setActionParamsEncoder((action, params, transport) => { routes.push(transport); return params; });
   await md.executeAction(md.getAction('fan:set-level'), [2]);
   assert.deepEqual(sent.pop().in, [2]);
-  md.shouldUseMiCloud = () => true;
-  md.isConnectedToCloud = () => true;
+  md.connection.shouldUseMiCloud = () => true;
+  md.connection.isConnectedToCloud = () => true;
   await md.executeAction(md.getAction('fan:set-level'), [2]);
   assert.deepEqual(routes, [Transport.LOCAL, Transport.CLOUD]);
 });
@@ -117,8 +117,8 @@ test('a device counts as locally connected only when its requests go over the lo
   const device = new FanDevice(md, 'Fan', noopLogger);
   assert.equal(device.isLocallyConnected(), true);
   // set up for the MiCloud, the local connection was only used to read the device id
-  md.shouldUseMiCloud = () => true;
-  md.isConnectedToCloud = () => true;
+  md.connection.shouldUseMiCloud = () => true;
+  md.connection.isConnectedToCloud = () => true;
   assert.equal(device.isLocallyConnected(), false);
   assert.equal(md.getRequestTransport(), Transport.CLOUD);
 });

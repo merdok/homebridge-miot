@@ -19,9 +19,9 @@ async function setup() {
   const miot = new MiotDevice('192.0.2.18', 'token', '12345', 'ijai.vacuum.v18', 'Robot', logger);
   const calls = [];
   const state = { status: 1, mapId: 42, sweepType: 0 };
-  miot.localConnected = true;
+  miot.connection.localConnected = true;
   miot.pollProperties = async () => {};
-  miot.miioProtocol.send = async (_ip, method, params) => {
+  miot.connection.miioProtocol.send = async (_ip, method, params) => {
     calls.push([method, params]);
     if (method === 'get_properties') return params.map(p => ({ ...p, code: 0,
       value: p.siid === 10 ? state.mapId : p.piid === 1 ? state.status : state.sweepType }));
@@ -83,8 +83,8 @@ test('invalid room IDs and a changed or unreadable local map cannot start anothe
 
 test('rejects a map change while applying the room cleaning settings', async () => {
   const { vacuum, miot, calls, state } = await setup();
-  const send = miot.miioProtocol.send;
-  miot.miioProtocol.send = async (ip, method, params) => {
+  const send = miot.connection.miioProtocol.send;
+  miot.connection.miioProtocol.send = async (ip, method, params) => {
     const response = await send(ip, method, params);
     if (method === 'set_properties') state.mapId = 43;
     return response;
@@ -106,13 +106,13 @@ test('room actions do not fall back to MiCloud after the last local read', async
     const { vacuum, miot, calls, state } = await setup();
     state.status = status;
     let readsRemaining = reads;
-    miot.isConnectedToCloud = () => true;
+    miot.connection.isConnectedToCloud = () => true;
     const cloudActions = [];
-    miot.miCloud = { miotAction: async params => { cloudActions.push(params); return { code: 0 }; } };
-    const send = miot.miioProtocol.send;
-    miot.miioProtocol.send = async (ip, method, params) => {
+    miot.connection.miCloud = { miotAction: async params => { cloudActions.push(params); return { code: 0 }; } };
+    const send = miot.connection.miioProtocol.send;
+    miot.connection.miioProtocol.send = async (ip, method, params) => {
       const response = await send(ip, method, params);
-      if (method === 'get_properties' && --readsRemaining === 0) miot.localConnected = false;
+      if (method === 'get_properties' && --readsRemaining === 0) miot.connection.localConnected = false;
       return response;
     };
 
@@ -155,8 +155,8 @@ test('dock and identify use their native commands and local command failures pro
   await vacuum.goHome();
   await vacuum.identify();
   assert.deepEqual(calls.splice(0), [['action', action(3, 1)], write(4, 1, 1)]);
-  const send = miot.miioProtocol.send;
-  miot.miioProtocol.send = async (...args) => {
+  const send = miot.connection.miioProtocol.send;
+  miot.connection.miioProtocol.send = async (...args) => {
     if (args[1] === 'action') throw new Error('Local action failed');
     return send(...args);
   };
@@ -166,10 +166,10 @@ test('dock and identify use their native commands and local command failures pro
 
 test('explicit cloud transport retains scalar action inputs', async () => {
   const { vacuum, miot } = await setup();
-  miot.localConnected = false;
-  miot.isConnectedToCloud = () => true;
-  miot.shouldUseMiCloud = () => true;
-  miot.miCloud = { miotAction: async params => {
+  miot.connection.localConnected = false;
+  miot.connection.isConnectedToCloud = () => true;
+  miot.connection.shouldUseMiCloud = () => true;
+  miot.connection.miCloud = { miotAction: async params => {
     assert.deepEqual(params, action(7, 3, ['10', 0, 1]));
     return { code: 0 };
   } };
@@ -178,10 +178,10 @@ test('explicit cloud transport retains scalar action inputs', async () => {
 
 test('cloud-only whole-home commands use the inherited path and room commands require LAN', async () => {
   const { vacuum, miot, calls } = await setup();
-  miot.localConnected = false;
-  miot.isConnectedToCloud = () => true;
-  miot.shouldUseMiCloud = () => true;
-  miot.miCloud = {
+  miot.connection.localConnected = false;
+  miot.connection.isConnectedToCloud = () => true;
+  miot.connection.shouldUseMiCloud = () => true;
+  miot.connection.miCloud = {
     miioCall: async (...args) => {
       calls.push(['miioCall', ...args]);
       return [];

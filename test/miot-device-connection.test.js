@@ -14,12 +14,12 @@ function makeDevice({ requiresMiCloud = false, forceMiCloud = false } = {}) {
   md.setMiCloudConfig({ device: { forceMiCloud } });
   md.setRequiresMiCloud(requiresMiCloud);
   const connects = [];
-  md._connectToLocalDevice = async () => {
+  md.connection._connectToLocalDevice = async () => {
     connects.push('local');
     if (md.localFails) throw new Error('local timeout');
-    md.localConnected = true;
+    md.connection.localConnected = true;
   };
-  md._connectToCloudDevice = async () => { connects.push('cloud'); };
+  md.connection._connectToCloudDevice = async () => { connects.push('cloud'); };
   return { md, connects };
 }
 
@@ -72,12 +72,12 @@ test('auto uses the usual way when the local connection fails', async () => {
 
 test('a device is reachable when its requests go to the connected local device, else the MiCloud decides', async () => {
   const { md } = makeDevice();
-  md.localConnected = true;
-  md._isReachableThroughMiCloud = async () => assert.fail('not asked');
+  md.connection.localConnected = true;
+  md.connection._isReachableThroughMiCloud = async () => assert.fail('not asked');
   assert.equal(await md.isReachable(), true);
 
   md.setConnection(Connection.CLOUD);
-  md.isConnectedToCloud = () => true;
-  md._isReachableThroughMiCloud = async () => false;
+  md.connection.isConnectedToCloud = () => true;
+  md.connection._isReachableThroughMiCloud = async () => false;
   assert.equal(await md.isReachable(), false, 'a leftover local connection does not count');
 });

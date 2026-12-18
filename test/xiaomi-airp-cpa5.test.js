@@ -52,8 +52,8 @@ async function fixture(t, model = MODEL) {
   t.mock.method(MiotSpecFetcher, 'getLatestVersionForModel', async () => 1);
   t.mock.method(MiotDevice.prototype, 'identify', function () {
     miot = this;
-    miot.localConnected = true;
-    miot.miioProtocol.getDevice(miot.ip).deviceInfo = { model };
+    miot.connection.localConnected = true;
+    miot.connection.miioProtocol.getDevice(miot.connection.ip).deviceInfo = { model };
     if (model !== MODEL) miot.setMiotSpec(otherPurifierSpec);
     miot.setMiotProperties = async properties => {
       writes.push(...properties);

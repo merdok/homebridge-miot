@@ -10,8 +10,8 @@ const noopLogger = { info() {}, warn() {}, error() {}, debug() {}, deepDebug() {
 // devices are not overwhelmed.
 function makeDevice(chunkSize) {
   const md = new MiotDevice('127.0.0.1', 'token', 'did', 'test.x.y', 'Device', noopLogger);
-  md.localConnected = true;
-  md.isConnectedToCloud = () => false;
+  md.connection.localConnected = true;
+  md.connection.isConnectedToCloud = () => false;
   for (const [name, siid, piid] of [['a:a', 2, 1], ['a:b', 2, 2], ['a:c', 2, 3], ['a:d', 2, 4]]) {
     md.addPropertyByString(name, JSON.stringify({ siid, piid, type: 'urn:x:property:x:1:x:1', description: name, format: 'bool', access: ['read'] }));
   }

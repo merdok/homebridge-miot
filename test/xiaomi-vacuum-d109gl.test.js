@@ -14,9 +14,9 @@ const logger = { info() {}, warn() {}, error() {}, debug() {}, deepDebug() {}, t
 async function setup() {
   const miot = new MiotDevice('192.0.2.55', 'token', '1150595923', 'xiaomi.vacuum.d109gl', 'X20 Max', logger);
   const calls = [];
-  miot.localConnected = true;
+  miot.connection.localConnected = true;
   miot.pollProperties = async () => {};
-  miot.miioProtocol.send = async (_ip, method, params) => {
+  miot.connection.miioProtocol.send = async (_ip, method, params) => {
     calls.push([method, params]);
     return method === 'action' ? { code: 0 } : params.map(p => ({ ...p, code: 0 }));
   };

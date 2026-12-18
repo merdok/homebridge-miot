@@ -18,9 +18,9 @@ const noopLogger = {
 // `sendImpl` lets each test decide how the local get_properties call behaves.
 function makeLocalDevice(sendImpl) {
   const device = new MiotDevice('192.168.0.10', 'token', 'device-id', 'test.model.v1', 'Test Device', noopLogger);
-  device.localConnected = true;
+  device.connection.localConnected = true;
   device.setConnection('local');
-  device.miioProtocol = {
+  device.connection.miioProtocol = {
     send: (ip, command, params) => sendImpl(ip, command, params),
     getDevice: () => ({ deviceInfo: { model: 'test.model.v1' } })
   };

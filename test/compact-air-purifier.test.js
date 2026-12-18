@@ -18,8 +18,8 @@ const sample = {
 
 async function fixture(config = {}) {
   const miot = new MiotDevice('192.0.2.1', '00'.repeat(16), '123', 'xiaomi.airp.cpa4', 'Purifier', logger);
-  miot.localConnected = true;
-  miot.miioProtocol.getDevice(miot.ip).deviceInfo = { model: 'xiaomi.airp.cpa4' };
+  miot.connection.localConnected = true;
+  miot.connection.miioProtocol.getDevice(miot.connection.ip).deviceInfo = { model: 'xiaomi.airp.cpa4' };
   const device = new Device(miot, 'Purifier', logger);
   await device.initDevice();
   const value = (name, v) => device.getProperty(name).updateInternalValue(v);
@@ -152,12 +152,12 @@ test('Buzzer and native child lock use their actual device properties', async ()
 
 test('offline state and initial data gaps report No Response instead of Off or zero', async () => {
   const { accessory, miot, device } = await fixture();
-  miot.localConnected = false;
+  miot.connection.localConnected = false;
   assert.throws(() => accessory.getAirPurifierActiveState(), /-70402/);
   accessory.updateAccessoryStatus();
   assert.equal(accessory.airPurifierService.getCharacteristic(C.Active).statusCode, hap.HAPStatus.SERVICE_COMMUNICATION_FAILURE);
   await assert.rejects(accessory.setSleep(true));
-  miot.localConnected = true;
+  miot.connection.localConnected = true;
   device.onProp().isValueInitial = true;
   assert.throws(() => accessory.getRotationSpeed(), /-70402/);
   device.onProp().isValueInitial = false;

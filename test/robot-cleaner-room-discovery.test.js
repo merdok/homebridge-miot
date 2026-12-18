@@ -17,12 +17,12 @@ function savedMapFile() {
 
 function robot() {
   const md = new MiotDevice('127.0.0.1', 'test-token', 'test-device', 'dreame.vacuum.p2009', 'Robot', logger);
-  md.localConnected = true;
+  md.connection.localConnected = true;
   md.addPropertyByString('map:mult-map-info', JSON.stringify({ siid: 6, piid: 8, format: 'string', access: ['read', 'notify'] }));
   const file = savedMapFile();
   const commands = [];
   const reference = { object_name: 'test/map', md5: crypto.createHash('md5').update(file).digest('hex') };
-  md.miioProtocol = { send: async (ip, method, params) => {
+  md.connection.miioProtocol = { send: async (ip, method, params) => {
     commands.push({ method, params });
     if (method === 'get_room_mapping') return { error: 'unknown_method' };
     assert.equal(method, 'get_properties');

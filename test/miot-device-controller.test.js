@@ -78,13 +78,13 @@ test('the MiotDevice gets the settings of the config', async t => {
   const { controller } = await makeController(t, { model: 'zhimi.fan.za5', deviceId: '77', pollingInterval: 20, localSubscribe: true, localDiscovery: true });
   await controller.start();
   const miotDevice = controller.getMiotDevice();
-  assert.equal(miotDevice.ip, '192.0.2.40');
+  assert.equal(miotDevice.connection.ip, '192.0.2.40');
   assert.equal(miotDevice.getDeviceId(), '77');
   assert.equal(miotDevice.model, 'zhimi.fan.za5');
   assert.equal(miotDevice.pollingInterval, 20000);
   assert.equal(miotDevice.localSubscribe, true);
-  assert.equal(miotDevice.localDiscovery, true);
-  assert.equal(miotDevice.miCloudConfig.getUsername(), 'me');
+  assert.equal(miotDevice.connection.localDiscovery, true);
+  assert.equal(miotDevice.connection.miCloudConfig.getUsername(), 'me');
 });
 
 test('without a configured model and device id the cached ones are used', async t => {
@@ -100,7 +100,7 @@ test('without a configured model and device id the cached ones are used', async 
   assert.equal(miotDevice.model, 'zhimi.fan.za4');
   assert.equal(miotDevice.getDeviceId(), '99');
   assert.deepEqual(controller.getCachedDeviceInfo(), { model: 'zhimi.fan.za4', deviceId: '99' });
-  assert.deepEqual(miotDevice.miCloudConfig.getCachedSession(), { loggedInAt: 'yesterday' });
+  assert.deepEqual(miotDevice.connection.miCloudConfig.getCachedSession(), { loggedInAt: 'yesterday' });
 });
 
 test('the connection can be chosen before start()', async t => {

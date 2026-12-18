@@ -21,9 +21,9 @@ function makeLogger() {
 async function fixture(eventTriggers, { localSubscribe = true } = {}) {
   const { logger, warns } = makeLogger();
   const miot = new MiotDevice('192.0.2.1', '00'.repeat(16), '123', 'zhimi.fan.za5', 'Fan', logger);
-  miot.localConnected = true;
+  miot.connection.localConnected = true;
   miot.setLocalSubscribe(localSubscribe);
-  miot.miioProtocol.getDevice(miot.ip).deviceInfo = { model: 'zhimi.fan.za5' };
+  miot.connection.miioProtocol.getDevice(miot.connection.ip).deviceInfo = { model: 'zhimi.fan.za5' };
   const device = new Device(miot, 'Fan', logger);
   await device.initDevice();
   device.initDeviceAccessory(uuid, { eventTriggers }, { hap, platformAccessory: hap.Accessory }, {});

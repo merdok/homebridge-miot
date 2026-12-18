@@ -1,24 +1,26 @@
 const assert = require('node:assert/strict');
 const test = require('node:test');
 
-const MiCloudConfig = require('../lib/protocol/micloud/MiCloudConfig.js');
+const MiotConnection = require('../lib/protocol/MiotConnection.js');
 const MiotDevice = require('../lib/protocol/MiotDevice.js');
 const Errors = require('../lib/utils/Errors.js');
 
 const MINUTE = 60 * 1000;
 
 // A MiotDevice without its constructor (as in miio-discovery.test.js), with a
-// recording logger, a controllable clock and no real reconnect timers.
+// recording logger, a controllable clock and no real reconnect timers. Its connection is a real
+// MiotConnection that is not connected.
 function makeDevice() {
   const logs = [];
   const record = level => msg => logs.push({ level, msg: String(msg) });
+  const logger = { info: record('info'), warn: record('warn'), error: record('error'), debug: record('debug'), deepDebug() {} };
+  const connection = new MiotConnection('192.0.2.1', 'test-token', '123', 'Test Device', logger);
   const device = Object.create(MiotDevice.prototype);
   Object.assign(device, {
-    ip: '192.0.2.1', token: 'test-token', deviceId: '123', localConnected: false, miCloudConfig: new MiCloudConfig(),
+    connection,
     reconnectTimeoutTime: 40000,
-    logger: { info: record('info'), warn: record('warn'), error: record('error'), debug: record('debug'), deepDebug() {} },
+    logger,
     emit() {},
-    isConnected() { return false; },
     _runTimeoutAction() {}
   });
   let clock = 0;
@@ -27,7 +29,7 @@ function makeDevice() {
   const warns = () => logs.filter(l => l.level === 'warn').map(l => l.msg);
   const infos = () => logs.filter(l => l.level === 'info').map(l => l.msg);
   const fail = err => device._handleConnectionError(err, 'connection', () => {});
-  return { device, logs, at, warns, infos, fail };
+  return { device, connection, logs, at, warns, infos, fail };
 }
 
 test('first recoverable failure warns once with the reason and the retry interval', () => {
@@ -102,9 +104,8 @@ test('_formatDuration covers seconds, minutes, hours and clock jumps', () => {
 
 test('connect-and-poll reports recovery after a successful connection', async () => {
   const { device, infos, at } = makeDevice();
+  device.connection._connectToLocalDevice = async () => {};
   Object.assign(device, {
-    shouldUseMiCloud() { return false; },
-    async _connectToLocalDevice() {},
     _startPropertyPolling() {},
     connectionFailure: { attempts: 2, firstAt: 0, lastReportAt: 0 }
   });
@@ -115,9 +116,9 @@ test('connect-and-poll reports recovery after a successful connection', async ()
 
 test('device identify reports recovery after a successful connection', async () => {
   const { device, infos, at } = makeDevice();
+  device.connection._connectToLocalDevice = async () => {};
+  device._identfiyDeviceInternal = async () => {};
   Object.assign(device, {
-    shouldUseMiCloud() { return false; },
-    async _identifyLocalDevice() {},
     connectionFailure: { attempts: 1, firstAt: 0, lastReportAt: 0 }
   });
   at(30 * 1000);
@@ -131,13 +132,10 @@ const fs = require('node:fs');
 const path = require('node:path');
 const discovery = require('../lib/protocol/miio/MiioDiscovery.js');
 
-// Local connection stubs as in miio-discovery.test.js, on top of makeDevice().
+// Local connection stubs as in miio-discovery.test.js, on the connection of makeDevice().
 function makeLocalDevice() {
   const ctx = makeDevice();
-  Object.assign(ctx.device, {
-    localDiscovery: false,
-    shouldUseMiCloud() { return false; },
-    isConnectedToLocalDevice() { return this.localConnected; },
+  Object.assign(ctx.connection, {
     async _localDeviceSetup() {},
     miioProtocol: { updateDevice() {}, async handshake() {}, getDevice() { return { did: 123 }; } },
     async _getLocalDeviceInfo() { return { model: 'xiaomi.airp.cpa4' }; }
@@ -145,9 +143,9 @@ function makeLocalDevice() {
   return ctx;
 }
 
-async function connectError(device) {
+async function connectError(connection) {
   try {
-    await device._connectToLocalDevice();
+    await connection._connectToLocalDevice();
   } catch (err) {
     return err;
   }
@@ -155,18 +153,18 @@ async function connectError(device) {
 }
 
 test('a handshake timeout is tagged and gets the network hint', async () => {
-  const { device, fail, warns } = makeLocalDevice();
-  device.miioProtocol.handshake = async () => { throw new Error('Could not connect to device, handshake timeout'); };
-  const err = await connectError(device);
+  const { connection, fail, warns } = makeLocalDevice();
+  connection.miioProtocol.handshake = async () => { throw new Error('Could not connect to device, handshake timeout'); };
+  const err = await connectError(connection);
   assert.equal(err.miotConnectPhase, 'handshake');
   fail(err);
   assert.equal(warns()[0], 'Cannot connect to the device: Could not connect to device, handshake timeout. The device is not answering on UDP port 54321 — check the ip, that Homebridge and the device are on the same network, and firewall rules. Retrying every 40s.');
 });
 
 test('a failure after the handshake gets the token hint', async () => {
-  const { device, fail, warns } = makeLocalDevice();
-  device._getLocalDeviceInfo = async () => { throw new Error('Call to device timed out'); };
-  const err = await connectError(device);
+  const { connection, fail, warns } = makeLocalDevice();
+  connection._getLocalDeviceInfo = async () => { throw new Error('Call to device timed out'); };
+  const err = await connectError(connection);
   assert.equal(err.miotConnectPhase, 'info');
   fail(err);
   assert.match(warns()[0], /The device answered but rejected the request — the token is probably wrong \(it changes when the device is re-paired or reset\)\. Retrying every 40s\.$/);
@@ -175,10 +173,10 @@ test('a failure after the handshake gets the token hint', async () => {
 test('a timeout after a skipped handshake gets the network hint, not the token hint', async () => {
   // handshake() resolves false when the device answered in the last 120 s, e.g. a
   // reconnect shortly after a working device dropped off the network.
-  const { device, fail, warns } = makeLocalDevice();
-  device.miioProtocol.handshake = async () => false;
-  device._getLocalDeviceInfo = async () => { throw new Error('Call to device timed out'); };
-  const err = await connectError(device);
+  const { connection, fail, warns } = makeLocalDevice();
+  connection.miioProtocol.handshake = async () => false;
+  connection._getLocalDeviceInfo = async () => { throw new Error('Call to device timed out'); };
+  const err = await connectError(connection);
   assert.equal(err.miotConnectPhase, 'unanswered');
   fail(err);
   assert.match(warns()[0], /The device is not answering on UDP port 54321/);
@@ -201,13 +199,13 @@ test('MiioProtocol.handshake resolves true when it ran and false when it was ski
 });
 
 test('a different device at the address gets the identity hint', async () => {
-  const { device, fail, warns } = makeLocalDevice();
-  device.localDiscovery = true;
-  device.miioProtocol.getDevice = () => ({ did: 999 });
+  const { connection, fail, warns } = makeLocalDevice();
+  connection.localDiscovery = true;
+  connection.miioProtocol.getDevice = () => ({ did: 999 });
   const original = discovery.discoverAddress;
   discovery.discoverAddress = async () => '192.0.2.99';
   try {
-    const err = await connectError(device);
+    const err = await connectError(connection);
     assert.equal(err.miotConnectPhase, 'identity');
     fail(err);
   } finally {
@@ -218,31 +216,31 @@ test('a different device at the address gets the identity hint', async () => {
 
 test('MiCloud failures get the MiCloud hint', () => {
   const { device, fail, warns } = makeDevice();
-  device.shouldUseMiCloud = () => true;
+  device.connection.shouldUseMiCloud = () => true;
   fail(new Error('Login failed'));
   assert.equal(warns()[0], 'Cannot connect to the device: Login failed. Check the MiCloud credentials and country, and that the device is online in Xiaomi Home. Retrying every 40s.');
 });
 
 test('unknown local errors get no hint and no double space', () => {
   const { device, fail, warns } = makeDevice();
-  device.shouldUseMiCloud = () => false;
+  device.connection.shouldUseMiCloud = () => false;
   fail(new Error('weird'));
   assert.equal(warns()[0], 'Cannot connect to the device: weird. Retrying every 40s.');
 });
 
 test('discovery fallback is reported once until a failure streak recovers', async t => {
   t.mock.method(discovery, 'discoverAddress', async () => { throw new Error('timed out'); });
-  const { device, infos, fail } = makeLocalDevice();
-  device.localDiscovery = true;
+  const { device, connection, infos, fail } = makeLocalDevice();
+  connection.localDiscovery = true;
   const line = 'Local discovery did not find the device on this network; using the last known ip 192.0.2.1.';
-  await device._connectToLocalDevice();
-  device.localConnected = false;
-  await device._connectToLocalDevice();
+  await connection._connectToLocalDevice();
+  connection.localConnected = false;
+  await connection._connectToLocalDevice();
   assert.equal(infos().filter(m => m === line).length, 1);
   fail(new Error('Call to device timed out'));
   device._reportConnectionRestored();
-  device.localConnected = false;
-  await device._connectToLocalDevice();
+  connection.localConnected = false;
+  await connection._connectToLocalDevice();
   assert.equal(infos().filter(m => m === line).length, 2);
 });
 
@@ -272,9 +270,9 @@ test('elapsed time uses a monotonic clock, not the wall clock', t => {
 
 test('the discovery fallback line names the last known ip', async t => {
   t.mock.method(discovery, 'discoverAddress', async () => { throw new Error('timed out'); });
-  const { device, infos } = makeLocalDevice();
-  device.localDiscovery = true;
-  await device._connectToLocalDevice();
+  const { connection, infos } = makeLocalDevice();
+  connection.localDiscovery = true;
+  await connection._connectToLocalDevice();
   assert.ok(infos().includes('Local discovery did not find the device on this network; using the last known ip 192.0.2.1.'));
 });
 
