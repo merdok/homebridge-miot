@@ -168,7 +168,7 @@ test('rooms are discovered with get_room_mapping over the local network', async 
   assert.equal(robot.legacyRoomMappingSupported, true);
 });
 
-test('a MiCloud robot that also has a local connection sends its commands through the MiCloud', { todo: 'the robot cleaner sends locally first; fixed when it uses the MiotDevice routing' }, async () => {
+test('a MiCloud robot that also has a local connection sends its commands through the MiCloud', async () => {
   const { md, robot, sent } = makeLegacyRobot();
   md.addActionByString('vacuum:start-sweep', '{"siid":2,"aiid":1,"type":"urn:miot-spec-v2:action:start-sweep:00002804:roborock-s5:1","description":"Start Sweep","in":[],"out":[]}');
   const cloudCalls = [];

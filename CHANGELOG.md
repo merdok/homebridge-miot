@@ -20,6 +20,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Fixed Homebridge stopping when a device without a configured `model` could not be identified because it reported no model. The identification now stops with an error for that device only.
 - The warning for a device that does not support MIoT requests over the local network no longer talks about a Matter accessory. It now says what to do: use the MiCloud for this device (`forceMiCloud`), or check it with **Test device** in the plugin settings or the `miot test` command.
 - Fixed the device class generator on the plugin settings page sometimes creating a broken device class, with entries outside of their method, so the class could not be loaded.
+- Robot cleaner commands (start, pause, dock, room cleaning, ...) now always go the way the robot is set up: over the MiCloud when it uses the MiCloud, and over the local network otherwise. Before, a robot set up for the MiCloud sent its commands over the local network as soon as it also had a local connection. For IJAI robots set up for the MiCloud this means that cleaning selected rooms now needs the local connection (set `matterConnection` to Auto or Local).
 
 
 ## [2.4.1] - 2026-12-14

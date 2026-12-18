@@ -110,3 +110,15 @@ test('executeAction sends named inputs, or what the encoder makes of them for th
   await md.executeAction(md.getAction('fan:set-level'), [2]);
   assert.deepEqual(routes, [Transport.LOCAL, Transport.CLOUD]);
 });
+
+test('a device counts as locally connected only when its requests go over the local network', () => {
+  const { md } = makeDevice();
+  class FanDevice extends BaseDevice {}
+  const device = new FanDevice(md, 'Fan', noopLogger);
+  assert.equal(device.isLocallyConnected(), true);
+  // set up for the MiCloud, the local connection was only used to read the device id
+  md.shouldUseMiCloud = () => true;
+  md.isConnectedToCloud = () => true;
+  assert.equal(device.isLocallyConnected(), false);
+  assert.equal(md.getRequestTransport(), Transport.CLOUD);
+});

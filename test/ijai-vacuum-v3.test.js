@@ -67,9 +67,9 @@ test('an empty selection starts whole-home cleaning and invalid room IDs are rej
 test('set-room-clean keeps positional inputs over MiCloud', async () => {
   const { vacuum, miot } = await setup();
   const cloudCalls = [];
-  miot.isConnectedToLocalDevice = () => false;
+  miot.localConnected = false;
+  miot.shouldUseMiCloud = () => true; // a robot that is set up for the MiCloud
   miot.isConnectedToCloud = () => true;
-  miot.isConnected = () => true;
   miot.miCloud = { miotAction: async params => { cloudCalls.push(params); return { code: 0 }; } };
   await vacuum.startRoomCleaning(['16']);
   assert.deepEqual(cloudCalls, [{ did: '12345', siid: 7, aiid: 3, in: ['16', 0, 1] }]);
