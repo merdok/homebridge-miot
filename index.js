@@ -11,19 +11,8 @@ const {
   resolveConfiguredNameLanguage,
   resolveUrn,
 } = require('./lib/utils/MiotNameResolver.js');
-const {
-  MATTER_MODE_AUTO,
-  MATTER_MODE_HAP,
-  MATTER_MODE_BOTH,
-  MATTER_CONNECTION_AUTO,
-  MATTER_CONNECTION_CLOUD,
-  getMatterMode,
-  getMatterConnection,
-  looksLikeRobotCleaner,
-  canUseMatterTransport,
-  isMatterReady,
-  getAccessoryExposure
-} = require('./lib/matter/MatterExposure.js');
+const { MATTER_MODE_HAP, getMatterMode, isMatterReady } = require('./lib/matter/MatterExposure.js');
+const MatterDeviceSetup = require('./lib/matter/MatterDeviceSetup.js');
 const MatterStorage = require('./lib/matter/MatterStorage.js');
 
 let Homebridge;
@@ -66,12 +55,6 @@ class miotDeviceController {
     this.miCloudConfig = {};
     this.miCloudConfig.global = globalmicloudconfig;
     this.miCloudConfig.device = config.micloud;
-    this.matterConnection = getMatterConnection(config, this.logger);
-    if (getMatterMode(config) !== MATTER_MODE_HAP && this.matterConnection !== MATTER_CONNECTION_AUTO) {
-      this.miCloudConfig.device = Object.assign({}, config.micloud, {
-        forceMiCloud: this.matterConnection === MATTER_CONNECTION_CLOUD
-      });
-    }
     this.localizationLanguage = resolveConfiguredNameLanguage({
       deviceNameLanguage: config.nameLanguage,
       globalNameLanguage,
@@ -126,7 +109,18 @@ class miotDeviceController {
     // generate uuid
     const uuidSeed = getUuidSeed(config);
     this.UUID = Homebridge.hap.uuid.generate(uuidSeed);
-    this.MatterUUID = Homebridge.hap.uuid.generate(uuidSeed + ':matter');
+
+    // Matter: the connection choice can force the MiCloud connection on or off
+    this.matter = new MatterDeviceSetup({
+      config,
+      api,
+      logger: this.logger,
+      uuid: Homebridge.hap.uuid.generate(uuidSeed + ':matter'),
+      roomCacheFile: this.prefsDir + 'matter_rooms_' + this.ip.split('.').join('') + '_' + this.token + '.json',
+      pluginName: PLUGIN_NAME,
+      platformName: PLATFORM_NAME
+    });
+    this.miCloudConfig.device = this.matter.adjustMiCloudConfig(config.micloud);
 
     // prepare variables
     this.miotDevice = undefined;
@@ -135,11 +129,6 @@ class miotDeviceController {
 
     // restored cached accessory
     this.restoredCachedAccessory = null;
-    this.restoredCachedMatterAccessory = null;
-    this.matterModeWarningShown = false;
-    this.robotCleanerMiCloudPolicyLogged = false;
-    this.robotCleanerMatterLocalReady = null;
-    this.robotCleanerMatterLocalError = null;
   }
 
 
@@ -221,8 +210,8 @@ class miotDeviceController {
         } else {
           this.logger.info(`Successfully created a ${this.device.getType()} device! It is a ${this.device.getDeviceName()}.`);
         }
-        await this._prepareRobotCleanerMatterTransport();
-        this._logRobotCleanerMiCloudPolicy();
+        this.matter.attach(miotDevice, this.device, this.cachedDeviceInfo);
+        await this.matter.prepareConnection();
         await this.prepareAccessoryAndStartPolling();
       } else {
         this.logger.warn(`Something went wrong during device creation! Initialization failed, cannot create device!`);
@@ -234,9 +223,8 @@ class miotDeviceController {
   /*----------========== SETUP SERVICES ==========----------*/
 
   async prepareAccessoryAndStartPolling() {
-    const exposure = this._getAccessoryExposure();
-    const exposeHomeKitDockSwitch = exposure.matter && this.config.matterHomeKitDockSwitch === true;
-    const exposeHap = exposure.hap || exposeHomeKitDockSwitch;
+    const exposure = this.matter.getExposure();
+    const exposeHap = this.matter.exposesHap(exposure);
     let hasRegisteredAccessory = false;
 
     // first unregister a cached HAP accessory if present and HAP is enabled for this device.
@@ -253,14 +241,7 @@ class miotDeviceController {
     }
 
     if (exposeHap) {
-      const accessoryConfig = exposeHomeKitDockSwitch
-        ? {
-          ...this.config,
-          _matterHomeKitDockSwitchEnabled: true,
-          _matterHomeKitDockSwitchOnly: !exposure.hap
-        }
-        : this.config;
-      this.device.initDeviceAccessory(this.getAccessoryUuid(), accessoryConfig, this.api, this.cachedDeviceInfo);
+      this.device.initDeviceAccessory(this.getAccessoryUuid(), this.matter.getHapAccessoryConfig(exposure), this.api, this.cachedDeviceInfo);
     }
 
     if (exposeHap && this.device.getAccessoryWrapper() && this.device.getAccessories().length > 0) {
@@ -270,32 +251,11 @@ class miotDeviceController {
     }
 
     if (exposure.matter) {
-      // isolate Matter setup so a failure here cannot skip property polling below or take down
-      // an already-registered HAP accessory (e.g. in 'both' mode).
-      try {
-        await this.device.initDeviceMatterAccessory(this.getMatterAccessoryUuid(), this.config, this.api, this.cachedDeviceInfo, this.restoredCachedMatterAccessory, {
-          roomCacheFile: this._getMatterRoomCacheFile()
-        });
-        const matterWrapper = this.device.getMatterAccessoryWrapper();
-        const matterAccessory = matterWrapper ? matterWrapper.getMatterAccessory() : null;
-        if (matterAccessory) {
-          if (this.restoredCachedMatterAccessory) {
-            this.logger.info('Reattached cached Matter robot accessory.');
-          } else {
-            this.logger.info('Registering Matter robot accessory!');
-            await this.api.matter.registerPlatformAccessories(PLUGIN_NAME, PLATFORM_NAME, [matterAccessory]);
-          }
-          hasRegisteredAccessory = true;
-        } else {
-          this.logger.warn('Matter robot accessory could not be built. The robot will not be exposed through Matter.');
-        }
-      } catch (err) {
-        this.logger.warn(`Failed to set up the Matter robot accessory: ${err.message}. The robot will not be exposed through Matter.`);
+      if (await this.matter.registerAccessory()) {
+        hasRegisteredAccessory = true;
       }
-    } else if (this.restoredCachedMatterAccessory && this.api.matter) {
-      this.logger.info('Removing stale Matter accessory because this robot is configured for HAP or Matter is disabled.');
-      await this.api.matter.unregisterPlatformAccessories(PLUGIN_NAME, PLATFORM_NAME, [this.restoredCachedMatterAccessory]);
-      this.restoredCachedMatterAccessory = null;
+    } else {
+      await this.matter.removeStaleAccessory();
     }
 
     if (hasRegisteredAccessory && this.deviceEnabled) {
@@ -313,7 +273,7 @@ class miotDeviceController {
   }
 
   getMatterAccessoryUuid() {
-    return this.MatterUUID;
+    return this.matter.getAccessoryUuid();
   }
 
   setRestoredCachedAccessory(accessory) {
@@ -321,7 +281,7 @@ class miotDeviceController {
   }
 
   setRestoredCachedMatterAccessory(accessory) {
-    this.restoredCachedMatterAccessory = accessory;
+    this.matter.setRestoredAccessory(accessory);
   }
 
 
@@ -369,121 +329,6 @@ class miotDeviceController {
     if (miotDevice && miotDevice.getMiotSpec()) {
       MiotSpecUtils.saveCachedSpec(miotDevice.getModel(), this.specDir, miotDevice.getMiotSpec(), this.logger);
     }
-  }
-
-  _getAccessoryExposure() {
-    const deviceType = this.device ? this.device.getType() : null;
-    if (deviceType !== DevTypes.ROBOT_CLEANER) {
-      return getAccessoryExposure(deviceType, MATTER_MODE_HAP, false, false);
-    }
-
-    const matterMode = this._getMatterMode();
-    const matterReady = this._isMatterReady();
-    const usesMiCloud = this._shouldUseMiCloudForRobotCleaner();
-    const localReady = this.robotCleanerMatterLocalReady !== false;
-    const matterConnection = this._getMatterConnection();
-    const exposure = getAccessoryExposure(deviceType, matterMode, matterReady, usesMiCloud, localReady, matterConnection);
-
-    if (deviceType === DevTypes.ROBOT_CLEANER && matterMode !== MATTER_MODE_HAP && !exposure.matter) {
-      this._warnIfMatterUnavailable(matterMode, matterReady, usesMiCloud, localReady, matterConnection);
-    }
-
-    return exposure;
-  }
-
-  _getMatterMode() {
-    return getMatterMode(this.config, this.logger);
-  }
-
-  _getMatterConnection() {
-    return this.matterConnection;
-  }
-
-  _warnIfMatterUnavailable(matterMode, matterReady, usesMiCloud, localReady, matterConnection) {
-    if (matterReady && canUseMatterTransport(matterConnection, usesMiCloud, localReady)) {
-      return;
-    }
-
-    if (!matterReady) {
-      if (matterMode !== MATTER_MODE_AUTO) {
-        this._warnMatterFallback(`Matter mode "${matterMode}" requested, but Homebridge Matter is unavailable or disabled. Falling back to the HAP robot switch.`);
-      }
-      return;
-    }
-
-    if (matterConnection === MATTER_CONNECTION_CLOUD) {
-      this._warnMatterFallback('Matter Cloud connection requested, but MiCloud is unavailable. Falling back to the HAP robot switch.');
-    } else if (!localReady) {
-      const reason = this.robotCleanerMatterLocalError ? ` (${this.robotCleanerMatterLocalError})` : '';
-      const fallback = usesMiCloud ? 'HAP/MiCloud' : 'the HAP robot switch';
-      this._warnMatterFallback(`Local MIOT setup failed${reason}, and no MiCloud fallback is available. ${matterMode === MATTER_MODE_BOTH ? 'Only ' : ''}${fallback} will be used.`);
-    }
-  }
-
-  _isMatterReady() {
-    return isMatterReady(this.api);
-  }
-
-  _warnMatterFallback(message) {
-    if (!this.matterModeWarningShown) {
-      this.logger.warn(message);
-      this.matterModeWarningShown = true;
-    }
-  }
-
-  _getMatterRoomCacheFile() {
-    return this.prefsDir + 'matter_rooms_' + this.ip.split('.').join('') + '_' + this.token + '.json';
-  }
-
-  async _prepareRobotCleanerMatterTransport() {
-    const matterMode = this._getMatterMode();
-    if (!this._isRobotCleanerCandidate() || !this._isMatterReady() || matterMode === MATTER_MODE_HAP) {
-      return;
-    }
-
-    if (this._getMatterConnection() === MATTER_CONNECTION_CLOUD) {
-      this.logger.info('Homebridge Matter is enabled for this robot. Using the selected MiCloud connection.');
-      return;
-    }
-
-    this.logger.info('Homebridge Matter is enabled for this robot. Trying local MIOT before MiCloud.');
-    try {
-      await this.miotDevice.tryLocalConnection();
-      this.miotDevice.forceLocalConnection();
-      await this.device.detectLocalCapabilities?.();
-      this.robotCleanerMatterLocalReady = true;
-      this.robotCleanerMatterLocalError = null;
-      this.logger.info('Local MIOT connection succeeded. Matter robot control will stay local.');
-    } catch (err) {
-      this.robotCleanerMatterLocalReady = false;
-      this.robotCleanerMatterLocalError = err && err.message ? err.message : String(err);
-      this.logger.debug(`Local MIOT setup for Matter failed: ${this.robotCleanerMatterLocalError}`);
-    }
-  }
-
-  _logRobotCleanerMiCloudPolicy() {
-    if (!this._isRobotCleanerCandidate() || !this.miotDevice || this.robotCleanerMiCloudPolicyLogged) {
-      return;
-    }
-
-    this.robotCleanerMiCloudPolicyLogged = true;
-    if (this.robotCleanerMatterLocalReady === true) {
-      this.logger.info('Robot cleaner is connected through local MIOT for Homebridge Matter.');
-    } else if (this.robotCleanerMatterLocalReady === false && this._shouldUseMiCloudForRobotCleaner()) {
-      this.logger.info('Robot cleaner local MIOT setup failed. Using MiCloud for Homebridge Matter.');
-    } else if (this._shouldUseMiCloudForRobotCleaner()) {
-      this.logger.info('Robot cleaner is connected through MiCloud for Homebridge Matter.');
-    } else {
-      this.logger.info('Robot cleaner will use local MIOT. If local connection fails, select Auto or Cloud and configure MiCloud.');
-    }
-  }
-
-  _shouldUseMiCloudForRobotCleaner() {
-    return this._isRobotCleanerCandidate() && this.miotDevice && this.miotDevice.shouldUseMiCloud();
-  }
-
-  _isRobotCleanerCandidate() {
-    return (this.device && this.device.getType() === DevTypes.ROBOT_CLEANER) || looksLikeRobotCleaner(this.model || this.cachedDeviceInfo.model);
   }
 
   async _createDirIfNeeded(dir) {
