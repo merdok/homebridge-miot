@@ -4,9 +4,9 @@ const fs = require('node:fs');
 const os = require('node:os');
 const path = require('node:path');
 
-const MiotSpecUtils = require('../lib/utils/MiotSpecUtils.js');
+const MiotSpecUtils = require('../lib/spec/MiotSpecUtils.js');
 const MiotProtocolUtils = require('../lib/utils/MiotProtocolUtils.js');
-const MiotSpecFetcher = require('../lib/protocol/MiotSpecFetcher.js');
+const MiotSpecFetcher = require('../lib/spec/MiotSpecFetcher.js');
 
 // Issue #773 follow-up. Two best-effort, fire-and-forget behaviours around miot
 // spec versions:

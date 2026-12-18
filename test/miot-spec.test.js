@@ -1,9 +1,9 @@
 const assert = require('node:assert/strict');
 const test = require('node:test');
 
-const MiotSpec = require('../lib/protocol/MiotSpec.js');
+const MiotSpec = require('../lib/spec/MiotSpec.js');
 const MiotDevice = require('../lib/protocol/MiotDevice.js');
-const MiotProperty = require('../lib/protocol/MiotProperty.js');
+const MiotProperty = require('../lib/spec/MiotProperty.js');
 
 const noopLogger = { info() {}, warn() {}, error() {}, debug() {}, deepDebug() {}, table() {} };
 

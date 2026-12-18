@@ -1,7 +1,7 @@
 const assert = require('node:assert/strict');
 const test = require('node:test');
 const http = require('node:http');
-const MiCloud = require('../lib/protocol/MiCloud.js');
+const MiCloud = require('../lib/protocol/micloud/MiCloud.js');
 const MiotDevice = require('../lib/protocol/MiotDevice.js');
 
 const logger = { info() {}, warn() {}, error() {}, debug() {}, deepDebug() {}, table() {} };

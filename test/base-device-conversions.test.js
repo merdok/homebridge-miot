@@ -2,7 +2,7 @@ const assert = require('node:assert/strict');
 const test = require('node:test');
 
 const BaseDevice = require('../lib/base/BaseDevice.js');
-const MiotProperty = require('../lib/protocol/MiotProperty.js');
+const MiotProperty = require('../lib/spec/MiotProperty.js');
 const PropFormat = require('../lib/constants/PropFormat.js');
 const PropAccess = require('../lib/constants/PropAccess.js');
 const PropUnit = require('../lib/constants/PropUnit.js');

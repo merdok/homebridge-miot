@@ -128,7 +128,7 @@ test('device identify reports recovery after a successful connection', async () 
 
 const fs = require('node:fs');
 const path = require('node:path');
-const discovery = require('../lib/protocol/MiioDiscovery.js');
+const discovery = require('../lib/protocol/miio/MiioDiscovery.js');
 
 // Local connection stubs as in miio-discovery.test.js, on top of makeDevice().
 function makeLocalDevice() {
@@ -185,7 +185,7 @@ test('a timeout after a skipped handshake gets the network hint, not the token h
 });
 
 test('MiioProtocol.handshake resolves true when it ran and false when it was skipped', async () => {
-  const MiioProtocol = require('../lib/protocol/MiioProtocol.js');
+  const MiioProtocol = require('../lib/protocol/miio/MiioProtocol.js');
   const protocol = new MiioProtocol({ debug() {}, deepDebug() {} });
   try {
     protocol._handshake = async () => {};

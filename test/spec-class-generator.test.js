@@ -5,7 +5,7 @@ const path = require('node:path');
 const test = require('node:test');
 const vm = require('node:vm');
 
-const MiotSpecFetcher = require('../lib/protocol/MiotSpecFetcher.js');
+const MiotSpecFetcher = require('../lib/spec/MiotSpecFetcher.js');
 const MiotSpecClassGenerator = require('../lib/tools/MiotSpecClassGenerator.js');
 
 // The generator used to write the entries without waiting for them (forEach with an async

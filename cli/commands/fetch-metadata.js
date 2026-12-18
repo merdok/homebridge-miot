@@ -1,6 +1,6 @@
 const log = require('../log');
 const chalk = require('chalk');
-const MiotSpecFetcher = require('../../lib/protocol/MiotSpecFetcher');
+const MiotSpecFetcher = require('../../lib/spec/MiotSpecFetcher');
 
 exports.command = 'fetch-metadata <model>';
 exports.description = 'Fetch the metadata for the specified device model';

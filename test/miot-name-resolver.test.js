@@ -13,8 +13,8 @@ const {
 } = require('../lib/utils/MiotNameResolver.js');
 const AbstractPropertyWrapper = require('../lib/wrappers/AbstractPropertyWrapper.js');
 const PropValueListWrapper = require('../lib/wrappers/PropValueListWrapper.js');
-const MiotAction = require('../lib/protocol/MiotAction.js');
-const MiotProperty = require('../lib/protocol/MiotProperty.js');
+const MiotAction = require('../lib/spec/MiotAction.js');
+const MiotProperty = require('../lib/spec/MiotProperty.js');
 
 for (const serviceModule of ['OutletService.js', 'LightService.js']) {
   const filename = require.resolve(`../lib/services/${serviceModule}`);

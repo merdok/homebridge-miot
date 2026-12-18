@@ -1,10 +1,10 @@
 const assert = require('node:assert/strict');
 const test = require('node:test');
 
-const MiotAction = require('../lib/protocol/MiotAction.js');
-const MiotService = require('../lib/protocol/MiotService.js');
-const MiotProperty = require('../lib/protocol/MiotProperty.js');
-const MiotEvent = require('../lib/protocol/MiotEvent.js');
+const MiotAction = require('../lib/spec/MiotAction.js');
+const MiotService = require('../lib/spec/MiotService.js');
+const MiotProperty = require('../lib/spec/MiotProperty.js');
+const MiotEvent = require('../lib/spec/MiotEvent.js');
 const PropFormat = require('../lib/constants/PropFormat.js');
 const PropAccess = require('../lib/constants/PropAccess.js');
 

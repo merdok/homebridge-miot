@@ -1,7 +1,7 @@
 const log = require('../log');
 const chalk = require('chalk');
 const MiioProtocolHelper = require('../../lib/tools/MiioProtocolHelper');
-const MiotSpecFetcher = require('../../lib/protocol/MiotSpecFetcher');
+const MiotSpecFetcher = require('../../lib/spec/MiotSpecFetcher');
 const LanChecks = require('../../lib/tools/LanChecks');
 
 exports.command = 'test <ip>';

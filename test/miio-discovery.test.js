@@ -1,7 +1,7 @@
 const assert = require('node:assert/strict');
 const test = require('node:test');
 const { EventEmitter } = require('node:events');
-const discovery = require('../lib/protocol/MiioDiscovery.js');
+const discovery = require('../lib/protocol/miio/MiioDiscovery.js');
 const MiotDevice = require('../lib/protocol/MiotDevice.js');
 
 const interfaces = { eth0: [{ address: '192.168.1.10', netmask: '255.255.255.0', internal: false }] };

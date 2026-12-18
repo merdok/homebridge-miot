@@ -1,12 +1,12 @@
 const {
   HomebridgePluginUiServer
 } = require('@homebridge/plugin-ui-utils');
-const MiCloud = require('../lib/protocol/MiCloud');
+const MiCloud = require('../lib/protocol/micloud/MiCloud');
 const Errors = require("../lib/utils/Errors.js");
 const Constants = require('../lib/constants/Constants.js');
 const MiotSpecClassGenerator = require('../lib/tools/MiotSpecClassGenerator');
-const MiotSpecFetcher = require('../lib/protocol/MiotSpecFetcher');
-const MiioProtocol = require('../lib/protocol/MiioProtocol');
+const MiotSpecFetcher = require('../lib/spec/MiotSpecFetcher');
+const MiioProtocol = require('../lib/protocol/miio/MiioProtocol');
 const LanChecks = require('../lib/tools/LanChecks');
 const Logger = require("../lib/utils/Logger");
 const TimeUtils = require('../lib/utils/TimeUtils.js');

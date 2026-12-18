@@ -1,7 +1,7 @@
 const assert = require('node:assert/strict');
 const test = require('node:test');
 
-const MiCloudUtils = require('../lib/utils/MiCloudUtils.js');
+const MiCloudUtils = require('../lib/protocol/micloud/MiCloudUtils.js');
 const ErrorUtils = require('../lib/utils/ErrorUtils.js');
 const Errors = require('../lib/utils/Errors.js');
 

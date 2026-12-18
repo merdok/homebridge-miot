@@ -1,8 +1,8 @@
 const assert = require('node:assert/strict');
 const test = require('node:test');
 
-const MiioSubscription = require('../lib/protocol/MiioSubscription.js');
-const MiioProtocol = require('../lib/protocol/MiioProtocol.js');
+const MiioSubscription = require('../lib/protocol/miio/MiioSubscription.js');
+const MiioProtocol = require('../lib/protocol/miio/MiioProtocol.js');
 
 const noopLogger = { info() {}, warn() {}, error() {}, debug() {}, deepDebug() {} };
 

@@ -2,8 +2,8 @@ const assert = require('node:assert/strict');
 const test = require('node:test');
 const EventEmitter = require('events');
 
-const MiioSubscriber = require('../lib/protocol/MiioSubscriber.js');
-const MiioSubscription = require('../lib/protocol/MiioSubscription.js');
+const MiioSubscriber = require('../lib/protocol/miio/MiioSubscriber.js');
+const MiioSubscription = require('../lib/protocol/miio/MiioSubscription.js');
 
 const IP = '192.0.2.10';
 

@@ -1,8 +1,8 @@
 const log = require('../log');
 const chalk = require('chalk');
 const MiioProtocolHelper = require('../../lib/tools/MiioProtocolHelper');
-const MiioSubscription = require('../../lib/protocol/MiioSubscription');
-const MiotSpecFetcher = require('../../lib/protocol/MiotSpecFetcher');
+const MiioSubscription = require('../../lib/protocol/miio/MiioSubscription');
+const MiotSpecFetcher = require('../../lib/spec/MiotSpecFetcher');
 const LanChecks = require('../../lib/tools/LanChecks');
 
 const PROBE_TIMEOUT_MS = 5000;
