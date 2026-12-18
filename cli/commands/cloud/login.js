@@ -55,7 +55,15 @@ exports.handler = async argv => {
     if (file.endsWith('/')) {
       file = file + 'micloudlogin.json';
     }
-    const micloudFile = await fs.readFile(file, 'utf8');
+    let micloudFile;
+    try {
+      micloudFile = await fs.readFile(file, 'utf8');
+    } catch (err) {
+      if (err.code !== 'ENOENT') throw err;
+      log.error(`No MiCloud credentials given and no credentials file found at ${chalk.green(file)}!`);
+      log.info(`Log in with ${chalk.cyan('miot cloud login --qr')} (scan the code with the Mi Home app), with ${chalk.cyan('miot cloud login -u <username> -p <password>')}, or point to a credentials file with ${chalk.cyan('-f <file>')}.`);
+      process.exit(1);
+    }
     if (micloudFile) {
       log.info(`Found mi cloud credentials file at ${chalk.green.bold(file)}`);
       const micloudJson = JSON.parse(micloudFile);

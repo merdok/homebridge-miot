@@ -236,3 +236,12 @@ test('miot device --cloud needs a MiCloud session from miot cloud login', async 
   assert.match(out, /No MiCloud session found \(cli\)! Log in first with miot cloud login\./);
   assert.equal(device.requests.length, 0, 'nothing sent to the device');
 });
+
+test('miot cloud login without credentials explains how to log in', async () => {
+  const { code, out } = await runCli(['cloud', 'login']);
+  noCrash(out);
+  assert.doesNotMatch(out, /ENOENT/);
+  assert.equal(code, 1, out);
+  assert.match(out, /No MiCloud credentials given and no credentials file found at \.\/micloudlogin\.json!/);
+  assert.match(out, /miot cloud login --qr/);
+});
