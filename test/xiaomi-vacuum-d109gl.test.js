@@ -22,7 +22,7 @@ async function setup() {
   };
   const vacuum = new XiaomiVacuumD109gl(miot, 'X20 Max', logger);
   await vacuum.initDevice();
-  miot.forceLocalConnection();
+  miot.setConnection('local');
   return { vacuum, miot, calls };
 }
 

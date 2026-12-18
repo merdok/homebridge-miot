@@ -1,6 +1,7 @@
 const assert = require('node:assert/strict');
 const test = require('node:test');
 
+const Connection = require('../lib/constants/Connection.js');
 const MatterDeviceSetup = require('../lib/matter/MatterDeviceSetup.js');
 
 // MatterDeviceSetup holds the Matter part of setting up one configured device: the connection
@@ -36,12 +37,11 @@ function makeMiotDevice({ localWorks = true, usesMiCloud = false } = {}) {
   const calls = [];
   return {
     calls,
-    tryLocalConnection: async () => {
-      calls.push('tryLocalConnection');
+    setConnection: connection => calls.push(`setConnection:${connection}`),
+    connect: async () => {
+      calls.push('connect');
       if (!localWorks) throw new Error('timeout');
-      return true;
     },
-    forceLocalConnection: () => calls.push('forceLocalConnection'),
     shouldUseMiCloud: () => usesMiCloud
   };
 }
@@ -75,15 +75,13 @@ function makeSetup({ config = { matterMode: 'matter' }, ready = true, miot = {},
 const HAP_ONLY = { hap: true, matter: false, homeKitDockSwitch: false };
 const MATTER_ONLY = { hap: false, matter: true, homeKitDockSwitch: false };
 
-test('the Matter connection setting forces the MiCloud connection on or off', () => {
-  const micloud = { username: 'u' };
-  const adjust = config => new MatterDeviceSetup({ config, logger: makeLogger() }).adjustMiCloudConfig(micloud);
-  assert.equal(adjust({}), micloud, 'HAP only: unchanged');
-  assert.equal(adjust({ matterMode: 'matter' }), micloud, 'auto connection: unchanged');
-  assert.equal(adjust({ matterMode: 'hap', matterConnection: 'cloud' }), micloud, 'no Matter: the connection setting is ignored');
-  assert.deepEqual(adjust({ matterMode: 'matter', matterConnection: 'local' }), { username: 'u', forceMiCloud: false });
-  assert.deepEqual(adjust({ matterMode: 'both', matterConnection: 'cloud' }), { username: 'u', forceMiCloud: true });
-  assert.deepEqual(micloud, { username: 'u' }, 'the config of the user is not changed');
+test('the Matter connection setting chooses the connection of the device before it starts', () => {
+  const connection = config => new MatterDeviceSetup({ config, logger: makeLogger() }).getConnection();
+  assert.equal(connection({}), null, 'HAP only: the device decides');
+  assert.equal(connection({ matterMode: 'matter' }), null, 'auto: decided once the device is known');
+  assert.equal(connection({ matterMode: 'hap', matterConnection: 'cloud' }), null, 'no Matter: the connection setting is ignored');
+  assert.equal(connection({ matterMode: 'matter', matterConnection: 'local' }), Connection.LOCAL);
+  assert.equal(connection({ matterMode: 'both', matterConnection: 'cloud' }), Connection.CLOUD);
 });
 
 test('a device without a Matter accessory is exposed through HomeKit only and is not touched', async () => {
@@ -99,7 +97,7 @@ test('a device without a Matter accessory is exposed through HomeKit only and is
 test('a robot with a working local connection stays local and is exposed through Matter', async () => {
   const { setup, miotDevice, device, logger } = makeSetup();
   await setup.prepareConnection();
-  assert.deepEqual(miotDevice.calls, ['tryLocalConnection', 'forceLocalConnection']);
+  assert.deepEqual(miotDevice.calls, ['setConnection:auto', 'connect'], 'local first, stays local when it works');
   assert.equal(device.detected, true, 'local capabilities detected');
   assert.equal(setup.localReady, true);
   assert.deepEqual(setup.getExposure(), MATTER_ONLY);
@@ -205,4 +203,11 @@ test('a restored Matter accessory is removed when the device no longer uses Matt
   await setup.removeStaleAccessory();
   assert.deepEqual(calls.unregistered, [['homebridge-miot', 'miot', [restored]]]);
   assert.equal(setup.restoredAccessory, null);
+});
+
+test('the local connection setting connects locally without switching to auto', async () => {
+  const { setup, miotDevice } = makeSetup({ config: { matterMode: 'matter', matterConnection: 'local' } });
+  await setup.prepareConnection();
+  assert.deepEqual(miotDevice.calls, ['connect'], 'the connection was set before the start');
+  assert.equal(setup.localReady, true);
 });

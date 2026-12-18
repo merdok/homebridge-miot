@@ -7,6 +7,7 @@ const test = require('node:test');
 const DeviceFactory = require('../lib/factories/DeviceFactory.js');
 const DevTypes = require('../lib/constants/DevTypes.js');
 const Events = require('../lib/constants/Events.js');
+const Connection = require('../lib/constants/Connection.js');
 const MiotDevice = require('../lib/protocol/MiotDevice.js');
 const MiotSpecUtils = require('../lib/spec/MiotSpecUtils.js');
 const { MiotNameResolver } = require('../lib/utils/MiotNameResolver.js');
@@ -102,11 +103,17 @@ test('without a configured model and device id the cached ones are used', async 
   assert.deepEqual(miotDevice.miCloudConfig.cachedSession, { loggedInAt: 'yesterday' });
 });
 
-test('the device part of the MiCloud config can be replaced before start()', async t => {
-  const { controller } = await makeController(t, { model: 'zhimi.fan.za5', micloud: { forceMiCloud: false } });
-  controller.setDeviceMiCloudConfig({ forceMiCloud: true });
+test('the connection can be chosen before start()', async t => {
+  const { controller } = await makeController(t, { model: 'zhimi.fan.za5', micloud: { forceMiCloud: true } });
   await controller.start();
-  assert.deepEqual(controller.getMiotDevice().miCloudConfig.device, { forceMiCloud: true });
+  assert.equal(controller.getMiotDevice().getConnection(), null, 'by default the device decides');
+  assert.equal(controller.getMiotDevice().shouldUseMiCloud(), true, 'forceMiCloud');
+
+  const { controller: local } = await makeController(t, { model: 'zhimi.fan.za5', micloud: { forceMiCloud: true } });
+  local.setConnection(Connection.LOCAL);
+  await local.start();
+  assert.equal(local.getMiotDevice().getConnection(), Connection.LOCAL);
+  assert.equal(local.getMiotDevice().shouldUseMiCloud(), false);
 });
 
 test('a connected device updates the device info cache, a fetched spec is saved', async t => {

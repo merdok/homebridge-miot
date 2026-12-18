@@ -22,7 +22,7 @@ async function setup() {
   miot.withMiCloudSession = async () => assert.fail('Room control must not require MiCloud.');
   const vacuum = new Vacuum(miot, 'Robot', logger);
   await vacuum.initDevice();
-  miot.forceLocalConnection();
+  miot.setConnection('local');
   return { vacuum, miot, calls };
 }
 

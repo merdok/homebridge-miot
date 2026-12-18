@@ -54,7 +54,7 @@ class HomebridgeDeviceBinding {
       pluginName: PLUGIN_NAME,
       platformName: PLATFORM_NAME
     });
-    this.controller.setDeviceMiCloudConfig(this.matter.adjustMiCloudConfig(config.micloud));
+    this.controller.setConnection(this.matter.getConnection());
 
     this.controller.on(MiotDeviceController.DEVICE_READY, device => this._exposeDevice(device));
     if (typeof api.on === 'function') {

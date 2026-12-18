@@ -20,7 +20,7 @@ async function makeDevice(send, { DeviceClass = PurifierDevice } = {}) {
   device.addPropertyByString('air-purifier:on', '{"siid":2,"piid":1,"type":"urn:miot-spec-v2:property:on:00000006:test-v1:1","description":"Switch Status","format":"bool","access":["read","write","notify"]}');
   device.localConnected = true;
   device.started = true; // as after startPropertyPolling()
-  device.miCloudDisabled = true; // local connection
+  device.setConnection('local');
   device.miioProtocol = {
     send: async (ip, method, params) => send(method, params),
     getDevice: () => ({ deviceInfo: { model: 'test.purifier.v1' } })

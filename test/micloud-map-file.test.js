@@ -1,6 +1,7 @@
 const assert = require('node:assert/strict');
 const test = require('node:test');
 const http = require('node:http');
+const Connection = require('../lib/constants/Connection.js');
 const MiCloud = require('../lib/protocol/micloud/MiCloud.js');
 const MiotDevice = require('../lib/protocol/MiotDevice.js');
 
@@ -73,11 +74,9 @@ test('cached-session-only failures propagate without login attempts or changing 
   assert.equal(device.localConnected, true);
 });
 
-test('disabled MiCloud and sessions without cache opt-in cannot make map requests', async t => {
-  t.mock.method(MiCloud.prototype, 'getInterimFile', () => assert.fail('MiCloud is disabled'));
+test('sessions without cache opt-in cannot make map requests', async t => {
+  t.mock.method(MiCloud.prototype, 'getInterimFile', () => assert.fail('no usable MiCloud session'));
   const device = localDevice({ useCachedSession: false });
-  await assert.rejects(device.getMiCloudFile('test/map'));
-  device.disableMiCloud();
   await assert.rejects(device.getMiCloudFile('test/map'));
 });
 
@@ -155,6 +154,7 @@ test('IJAI metadata retries an expired session and keeps the configured region a
   assert.equal(device.miCloud, controlClient);
   assert.equal(device.localConnected, true);
 
-  device.disableMiCloud();
-  await assert.rejects(device.withMiCloudSession(() => assert.fail('MiCloud is disabled')));
+  // the connection only decides where the requests go, the MiCloud metadata stays available
+  device.setConnection(Connection.LOCAL);
+  assert.equal(await device.withMiCloudSession(() => 'map'), 'map');
 });

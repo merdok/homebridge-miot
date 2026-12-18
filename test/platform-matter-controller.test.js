@@ -22,7 +22,7 @@ async function runController(t, deviceConfig, { restoredMatterAccessory = null }
   const storagePath = await fs.mkdtemp(path.join(os.tmpdir(), 'miot-matter-controller-'));
   t.after(() => fs.rm(storagePath, { recursive: true, force: true }));
 
-  const seen = { hapConfigs: [], hapRegistered: [], matterRegistered: [], matterUnregistered: [], matterInit: [], miCloudConfigs: [] };
+  const seen = { hapConfigs: [], hapRegistered: [], matterRegistered: [], matterUnregistered: [], matterInit: [], connections: [] };
   const matterAccessory = { UUID: 'built-matter-accessory' };
   const fakeDevice = {
     async initDevice() {},
@@ -41,13 +41,12 @@ async function runController(t, deviceConfig, { restoredMatterAccessory = null }
   t.mock.method(DeviceFactory, 'createDevice', async () => fakeDevice);
   t.mock.method(MiotNameResolver, 'create', async () => new MiotNameResolver());
   t.mock.method(MiotDevice.prototype, 'identify', function () { this.emit(Events.MIOT_DEVICE_IDENTIFIED, this); });
-  t.mock.method(MiotDevice.prototype, 'tryLocalConnection', async () => true);
-  t.mock.method(MiotDevice.prototype, 'forceLocalConnection', () => {});
+  t.mock.method(MiotDevice.prototype, 'connect', async () => {});
   t.mock.method(MiotDevice.prototype, 'shouldUseMiCloud', () => deviceConfig.matterConnection === 'cloud');
-  const originalSetMiCloudConfig = MiotDevice.prototype.setMiCloudConfig;
-  t.mock.method(MiotDevice.prototype, 'setMiCloudConfig', function (config) {
-    seen.miCloudConfigs.push(config);
-    return originalSetMiCloudConfig.call(this, config);
+  const originalSetConnection = MiotDevice.prototype.setConnection;
+  t.mock.method(MiotDevice.prototype, 'setConnection', function (connection) {
+    seen.connections.push(connection);
+    return originalSetConnection.call(this, connection);
   });
   let pollingStarted;
   const polling = new Promise(resolve => { pollingStarted = resolve; });
@@ -130,10 +129,10 @@ test('a cached Matter accessory is removed when the robot is switched back to Ho
   assert.equal(seen.hapRegistered.length, 1);
 });
 
-test('the Matter cloud connection forces the MiCloud for the device', async t => {
+test('the Matter cloud connection is set on the device before it starts', async t => {
   const { outcome, seen } = await runController(t, { matterMode: 'matter', matterConnection: 'cloud', micloud: { username: 'u' } });
   assert.equal(outcome, 'polling');
-  assert.deepEqual(seen.miCloudConfigs[0].device, { username: 'u', forceMiCloud: true });
+  assert.deepEqual(seen.connections, ['cloud']);
 });
 
 test('the device is stopped when Homebridge shuts down', async t => {

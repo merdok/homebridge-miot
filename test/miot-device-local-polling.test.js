@@ -19,7 +19,7 @@ const noopLogger = {
 function makeLocalDevice(sendImpl) {
   const device = new MiotDevice('192.168.0.10', 'token', 'device-id', 'test.model.v1', 'Test Device', noopLogger);
   device.localConnected = true;
-  device.miCloudDisabled = true; // ensure shouldUseMiCloud() is false -> local path
+  device.setConnection('local');
   device.miioProtocol = {
     send: (ip, command, params) => sendImpl(ip, command, params),
     getDevice: () => ({ deviceInfo: { model: 'test.model.v1' } })

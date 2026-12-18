@@ -30,7 +30,7 @@ async function setup() {
   miot.withMiCloudSession = async () => assert.fail('Control must not require MiCloud.');
   const vacuum = new Vacuum(miot, 'Robot', logger);
   await vacuum.initDevice();
-  miot.forceLocalConnection();
+  miot.setConnection('local');
   vacuum.discoverRooms = async () => assert.fail('Control must not refresh the Matter room catalogue.');
   return { vacuum, miot, calls, state };
 }

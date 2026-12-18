@@ -8,6 +8,7 @@ const test = require('node:test');
 const DeviceFactory = require('../lib/factories/DeviceFactory.js');
 const DevTypes = require('../lib/constants/DevTypes.js');
 const Events = require('../lib/constants/Events.js');
+const Connection = require('../lib/constants/Connection.js');
 const MiotDevice = require('../lib/protocol/MiotDevice.js');
 const { MiotNameResolver } = require('../lib/utils/MiotNameResolver.js');
 const { runDeviceCheck, describeDeviceClass } = require('../lib/tools/DeviceCheck.js');
@@ -44,11 +45,11 @@ async function check(t, { deviceClass = fakeDeviceClass(), onPoll, model = 'zhim
   });
   t.mock.method(MiotNameResolver, 'create', async () => new MiotNameResolver());
   t.mock.method(MiotDevice.prototype, 'identify', function () { this.emit(Events.MIOT_DEVICE_IDENTIFIED, this); });
-  const disabled = t.mock.method(MiotDevice.prototype, 'disableMiCloud');
   const stopped = t.mock.method(MiotDevice.prototype, 'stop');
-  t.mock.method(MiotDevice.prototype, 'startPropertyPolling', function () { if (onPoll) onPoll(this, device); });
+  let polled;
+  t.mock.method(MiotDevice.prototype, 'startPropertyPolling', function () { polled = this; if (onPoll) onPoll(this, device); });
   const result = await runDeviceCheck({ ip: '192.0.2.50', token: 'ef'.repeat(16), model, storagePath, log: quietLog, timeoutMs });
-  return { result, disabled, stopped };
+  return { result, stopped, miotDevice: polled };
 }
 
 const answer = miotDevice => {
@@ -72,12 +73,13 @@ test('a device that answers is reported with its class and values', async t => {
 });
 
 test('a model the plugin uses the MiCloud for is read over the local network', async t => {
-  const { result, disabled } = await check(t, { deviceClass: fakeDeviceClass({ requiresMiCloud: true }), onPoll: miotDevice => {
+  const { result, miotDevice } = await check(t, { deviceClass: fakeDeviceClass({ requiresMiCloud: true }), onPoll: miotDevice => {
     miotDevice.emit(Events.MIOT_DEVICE_ALL_PROPERTIES_UPDATED, miotDevice);
   } });
   assert.equal(result.ok, true);
   assert.equal(result.info.requiresMiCloud, true);
-  assert.equal(disabled.mock.callCount(), 1, 'the MiCloud is switched off for the check');
+  assert.equal(miotDevice.getConnection(), Connection.LOCAL, 'the check only uses the local network');
+  assert.equal(miotDevice.shouldUseMiCloud(), false);
 });
 
 test('a device without local MIoT support is reported right away', async t => {
