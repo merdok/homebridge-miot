@@ -1,4 +1,5 @@
 const assert = require('node:assert/strict');
+const EventEmitter = require('node:events');
 const fs = require('node:fs/promises');
 const os = require('node:os');
 const path = require('node:path');
@@ -16,8 +17,8 @@ const { runDeviceCheck, describeDeviceClass } = require('../lib/tools/DeviceChec
 const quietLog = { info() {}, warn() {}, error() {}, debug() {} };
 
 function fakeDeviceClass({ type = 'Fan', requiresMiCloud = false } = {}) {
-  return class ZhimiFanZa5 {
-    constructor(miotDevice) { this.miotDevice = miotDevice; }
+  return class ZhimiFanZa5 extends EventEmitter {
+    constructor(miotDevice) { super(); this.miotDevice = miotDevice; }
     async initDevice() { this.miotDevice.setRequiresMiCloud(requiresMiCloud); } // like AbstractDevice
     getMiotSpec() { return null; }
     getMiotSpecUrl() { return null; }
@@ -28,22 +29,24 @@ function fakeDeviceClass({ type = 'Fan', requiresMiCloud = false } = {}) {
   };
 }
 
-// onPoll(miotDevice) plays the device answering the initial property fetch.
+// onPoll(miotDevice, device) plays the device answering the initial property fetch.
 async function check(t, { deviceClass = fakeDeviceClass(), onPoll, model = 'zhimi.fan.za5', timeoutMs = 2000 } = {}) {
   const storagePath = await fs.mkdtemp(path.join(os.tmpdir(), 'miot-device-check-'));
   t.after(() => fs.rm(storagePath, { recursive: true, force: true }));
+  let device;
   t.mock.method(DeviceFactory, 'createDevice', async miotDevice => {
     miotDevice.createServiceByString('{"siid":2,"type":"urn:miot-spec-v2:service:fan:00007808:zhimi-za5:1","description":"Fan"}');
     miotDevice.addPropertyByString('fan:on', '{"siid":2,"piid":1,"type":"urn:miot-spec-v2:property:on:00000006:zhimi-za5:1","description":"Switch Status","format":"bool","access":["read","write","notify"]}');
     miotDevice.addPropertyByString('fan:mode', '{"siid":2,"piid":7,"type":"urn:miot-spec-v2:property:mode:00000008:zhimi-za5:1","description":"Mode","format":"uint8","access":["read","write","notify"]}');
     miotDevice.addPropertyByString('fan:off-delay', '{"siid":2,"piid":10,"type":"urn:miot-spec-v2:property:off-delay-time:00000053:zhimi-za5:1","description":"Off Delay","format":"uint32","access":["write"]}');
-    return new deviceClass(miotDevice);
+    device = new deviceClass(miotDevice);
+    return device;
   });
   t.mock.method(MiotNameResolver, 'create', async () => new MiotNameResolver());
   t.mock.method(MiotDevice.prototype, 'identify', function () { this.emit(Events.MIOT_DEVICE_IDENTIFIED, this); });
   const disabled = t.mock.method(MiotDevice.prototype, 'disableMiCloud');
   const stopped = t.mock.method(MiotDevice.prototype, 'stop');
-  t.mock.method(MiotDevice.prototype, 'startPropertyPolling', function () { if (onPoll) onPoll(this); });
+  t.mock.method(MiotDevice.prototype, 'startPropertyPolling', function () { if (onPoll) onPoll(this, device); });
   const result = await runDeviceCheck({ ip: '192.0.2.50', token: 'ef'.repeat(16), model, storagePath, log: quietLog, timeoutMs });
   return { result, disabled, stopped };
 }
@@ -79,7 +82,8 @@ test('a model the plugin uses the MiCloud for is read over the local network', a
 
 test('a device without local MIoT support is reported right away', async t => {
   const started = Date.now();
-  const { result } = await check(t, { onPoll: miotDevice => { miotDevice.propertyPollingUnsupported = true; }, timeoutMs: 5000 });
+  // what the device class reports when it cannot read the properties another way either
+  const { result } = await check(t, { onPoll: (miotDevice, device) => device.emit(Events.PROPERTY_POLLING_UNAVAILABLE), timeoutMs: 5000 });
   assert.equal(result.ok, false);
   assert.equal(result.reason, 'The device does not answer MIoT property requests over the local network.');
   assert.equal(result.info.model, 'zhimi.fan.za5');

@@ -1,6 +1,7 @@
 const assert = require('node:assert/strict');
 const test = require('node:test');
 
+const Events = require('../lib/constants/Events.js');
 const MiotDevice = require('../lib/protocol/MiotDevice.js');
 const RobotCleanerDevice = require('../lib/modules/robotcleaner/RobotCleanerDevice.js');
 
@@ -9,12 +10,14 @@ const RobotCleanerDevice = require('../lib/modules/robotcleaner/RobotCleanerDevi
 // get_room_mapping and locates itself with find_me. These tests pin that behaviour.
 
 const noopLogger = { info() {}, warn() {}, error() {}, debug() {}, deepDebug() {}, table() {} };
+const makeLogger = warnings => ({ ...noopLogger, warn: message => warnings.push(String(message)) });
 
 const STATUS = { idle: 1, sweeping: 2, paused: 3, goCharging: 4, charging: 5, error: 6 };
 
 // miio answers: method name -> result, or a function(params) returning a result or throwing
 function makeLegacyRobot(miio = {}) {
-  const md = new MiotDevice('192.0.2.60', 'token', 'devid', 'roborock.vacuum.s5', 'Robot', noopLogger);
+  const warnings = [];
+  const md = new MiotDevice('192.0.2.60', 'token', 'devid', 'roborock.vacuum.s5', 'Robot', makeLogger(warnings));
   md.createServiceByString('{"siid":2,"type":"urn:miot-spec-v2:service:vacuum:00007810:roborock-s5:1","description":"Robot Cleaner"}');
   md.addPropertyByString('vacuum:status', JSON.stringify({
     siid: 2, piid: 1, type: 'urn:miot-spec-v2:property:status:00000007:roborock-s5:1', description: 'Status', format: 'uint8', access: ['read', 'notify'],
@@ -48,60 +51,93 @@ function makeLegacyRobot(miio = {}) {
     getDevice(ip) { return this.devices[ip] || (this.devices[ip] = {}); }
   };
 
-  const robot = new RobotCleanerDevice(md, 'Robot', noopLogger);
-  return { md, robot, sent };
+  const robot = new RobotCleanerDevice(md, 'Robot', makeLogger(warnings));
+  return { md, robot, sent, warnings };
 }
 
-const props = md => ['vacuum:status', 'vacuum:mode', 'vacuum:fault', 'battery:battery-level', 'battery:charging-state']
-  .map(name => md.getProperty(name).getReadProtocolObjForDid('devid'));
+// sets the robot up like the plugin and starts the polling; the timers are mocked
+async function startPolling(t, robot, md) {
+  t.mock.timers.enable({ apis: ['setInterval'] });
+  t.after(() => { md.stop(); robot.legacyMiioStatus.stopPolling(); });
+  await robot.initDevice();
+  md.started = true; // as after startPropertyPolling()
+  await md._startPropertyPolling();
+  await new Promise(resolve => setImmediate(resolve)); // the robot answers the event
+}
 
-test('robot cleaners register the legacy readers on the MiotDevice', async t => {
-  const { md, robot } = makeLegacyRobot();
-  t.mock.method(Object.getPrototypeOf(RobotCleanerDevice.prototype), 'initDevice', async () => {});
-  await robot.initDevice(10);
-  assert.equal(typeof md.localPropertyReader, 'function');
-  assert.equal(typeof md.localDeviceInfoReader, 'function');
+test('the robot cleaner does not hook into the MiotDevice', () => {
+  const { md } = makeLegacyRobot();
+  assert.equal(md.setLocalPropertyReader, undefined);
+  assert.equal(md.setLocalDeviceInfoReader, undefined);
 });
 
-test('when get_properties is unknown, the properties are read with get_status', async t => {
-  const { md, robot, sent } = makeLegacyRobot({
+test('when get_properties is unknown, the robot reads its state with get_status', async t => {
+  const { md, robot, sent, warnings } = makeLegacyRobot({
     get_properties: 'unknown_method',
     get_status: [{ state: 5, fan_power: 102, battery: 87 }]
   });
-  t.mock.method(Object.getPrototypeOf(RobotCleanerDevice.prototype), 'initDevice', async () => {});
-  await robot.initDevice(10);
+  let initialFetch = 0;
+  md.on(Events.MIOT_DEVICE_INITIAL_PROPERTY_FETCH_DONE, () => initialFetch++);
+  await startPolling(t, robot, md);
 
-  const result = await md.getMiotProperties(props(md));
   assert.deepEqual(sent.map(call => call[1]), ['get_properties', 'get_status']);
-  assert.deepEqual(result, [
-    { code: 0, value: STATUS.sweeping },
-    { code: 0, value: 102 },
-    { code: -1 }, // no legacy value for the fault
-    { code: 0, value: 87 },
-    { code: 0, value: 2 } // not charging
-  ]);
+  assert.equal(md.getProperty('vacuum:status').getValue(), STATUS.sweeping);
+  assert.equal(md.getProperty('vacuum:mode').getValue(), 102);
+  assert.equal(md.getProperty('battery:battery-level').getValue(), 87);
+  assert.equal(md.getProperty('battery:charging-state').getValue(), 2, 'not charging');
+  assert.equal(md.getProperty('vacuum:fault').isValueInitial, true, 'no legacy value for the fault');
+  assert.equal(initialFetch, 1, 'reported like the initial property fetch');
   assert.equal(robot.legacyMiioSupported, true);
+  assert.deepEqual(warnings, []);
 });
 
-test('a failing get_properties also falls back to get_status', async t => {
-  const { md, robot } = makeLegacyRobot({
-    get_properties: () => { throw new Error('timeout'); },
-    get_status: [{ state: 8, battery: 100 }]
-  });
-  t.mock.method(Object.getPrototypeOf(RobotCleanerDevice.prototype), 'initDevice', async () => {});
-  await robot.initDevice(10);
-  const [status, , , , charging] = await md.getMiotProperties(props(md));
-  assert.deepEqual(status, { code: 0, value: STATUS.charging });
-  assert.deepEqual(charging, { code: 0, value: 1 });
+test('an unknown_method error answer to get_properties also falls back to get_status', async t => {
+  const { md, robot } = makeLegacyRobot({ get_status: [{ state: 8, battery: 100 }] }); // get_properties throws unknown_method
+  await startPolling(t, robot, md);
+  assert.equal(md.getProperty('vacuum:status').getValue(), STATUS.charging);
+  assert.equal(md.getProperty('battery:charging-state').getValue(), 1);
+});
+
+test('get_status is read again with the polling interval until the device is stopped', async t => {
+  let state = 8;
+  const { md, robot, sent } = makeLegacyRobot({ get_properties: 'unknown_method', get_status: () => [{ state }] });
+  let polls = 0;
+  md.on(Events.MIOT_DEVICE_ALL_PROPERTIES_UPDATED, () => polls++);
+  await startPolling(t, robot, md);
+
+  state = 5;
+  t.mock.timers.tick(md.getPollingInterval());
+  await new Promise(resolve => setImmediate(resolve));
+  assert.equal(md.getProperty('vacuum:status').getValue(), STATUS.sweeping);
+  assert.equal(polls, 1);
+
+  md.stop();
+  t.mock.timers.tick(md.getPollingInterval());
+  t.mock.timers.tick(md.getPollingInterval());
+  await new Promise(resolve => setImmediate(resolve));
+  assert.equal(sent.filter(call => call[1] === 'get_status').length, 2, 'no reads after stop()');
+  assert.equal(robot.legacyMiioStatus.pollInterval, null);
 });
 
 test('a device that answers get_properties is not asked for get_status', async t => {
-  const answer = [{ siid: 2, piid: 1, code: 0, value: STATUS.idle }];
-  const { md, robot, sent } = makeLegacyRobot({ get_properties: answer, get_status: [{ state: 5 }] });
-  t.mock.method(Object.getPrototypeOf(RobotCleanerDevice.prototype), 'initDevice', async () => {});
-  await robot.initDevice(10);
-  assert.deepEqual(await md.getMiotProperties(props(md)), answer);
+  const { md, robot, sent } = makeLegacyRobot({
+    get_properties: params => params.map(p => ({ ...p, code: 0, value: 1 })),
+    get_status: [{ state: 5 }]
+  });
+  await startPolling(t, robot, md);
   assert.deepEqual(sent.map(call => call[1]), ['get_properties']);
+  assert.equal(robot.legacyMiioStatus.pollInterval, null);
+});
+
+test('a robot that answers neither warns and reports that it cannot be polled', async t => {
+  const { md, robot, warnings } = makeLegacyRobot({ get_properties: 'unknown_method' });
+  const unavailable = [];
+  robot.on(Events.PROPERTY_POLLING_UNAVAILABLE, err => unavailable.push(err));
+  await startPolling(t, robot, md);
+  assert.equal(unavailable.length, 1);
+  assert.equal(warnings.length, 1);
+  assert.match(warnings[0], /Stopping property polling for this device/);
+  assert.equal(robot.legacyMiioSupported, false);
 });
 
 test('the legacy states map to the robot status values', () => {
@@ -109,24 +145,14 @@ test('the legacy states map to the robot status values', () => {
   const cases = [[5, 'sweeping'], [11, 'sweeping'], [17, 'sweeping'], [18, 'sweeping'], [10, 'paused'],
     [6, 'goCharging'], [8, 'charging'], [12, 'error'], [3, 'idle'], [undefined, 'idle']];
   for (const [state, status] of cases) {
-    assert.equal(robot._mapLegacyMiioState(state), STATUS[status], `state ${state}`);
+    assert.equal(robot.legacyMiioStatus.mapState(state), STATUS[status], `state ${state}`);
   }
 });
 
-test('when miIO.info fails, get_status identifies the robot with the known model', async t => {
-  const { md, robot } = makeLegacyRobot({ get_status: [{ state: 8 }] });
-  t.mock.method(Object.getPrototypeOf(RobotCleanerDevice.prototype), 'initDevice', async () => {});
-  await robot.initDevice(10);
-  const info = await md._getLocalDeviceInfo();
-  assert.deepEqual(info, { model: 'roborock.vacuum.s5', fw_ver: 'unknown' });
-  assert.equal(md.miioProtocol.getDevice('192.0.2.60').deviceInfo, info, 'cached for getDeviceInfo()');
-});
-
-test('when miIO.info and get_status fail, identifying fails with the get_status error', async t => {
-  const { md, robot } = makeLegacyRobot({ get_status: () => { throw new Error('no status'); } });
-  t.mock.method(Object.getPrototypeOf(RobotCleanerDevice.prototype), 'initDevice', async () => {});
-  await robot.initDevice(10);
-  await assert.rejects(() => md._getLocalDeviceInfo(), /no status/);
+test('connecting needs miIO.info, get_status does not replace it', async () => {
+  const { md, sent } = makeLegacyRobot({ get_status: [{ state: 8 }] });
+  await assert.rejects(() => md._getLocalDeviceInfo(), /miIO.info timed out/);
+  assert.deepEqual(sent, []);
 });
 
 test('detectLocalCapabilities finds get_status and get_room_mapping', async () => {

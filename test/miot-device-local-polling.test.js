@@ -2,6 +2,7 @@ const assert = require('node:assert/strict');
 const test = require('node:test');
 
 const MiotDevice = require('../lib/protocol/MiotDevice.js');
+const Errors = require('../lib/utils/Errors.js');
 
 // Silent logger so the tests don't spam output.
 const noopLogger = {
@@ -20,13 +21,13 @@ function makeLocalDevice(sendImpl) {
   device.localConnected = true;
   device.miCloudDisabled = true; // ensure shouldUseMiCloud() is false -> local path
   device.miioProtocol = {
-    send: (ip, command, params) => sendImpl(ip, command, params)
+    send: (ip, command, params) => sendImpl(ip, command, params),
+    getDevice: () => ({ deviceInfo: { model: 'test.model.v1' } })
   };
   return device;
 }
 
-// These tests lock in the behaviour of the shared local property polling path so that the robot-cleaner
-// localPropertyReader fallback (added for Matter support) cannot silently regress non-robot devices.
+// The local property requests return the answer of the device unchanged and pass its errors on.
 
 test('non-robot device returns the raw local property response unchanged', async () => {
   const expected = [{ did: 'p1', value: 1 }];
@@ -39,34 +40,15 @@ test('non-robot device propagates local get_properties errors (no swallow, no fa
   const device = makeLocalDevice(() => {
     throw new Error('local timeout');
   });
-  // Without a localPropertyReader installed, the original error must propagate exactly as before.
   await assert.rejects(() => device.getMiotProperties([{ did: 'p1' }]), /local timeout/);
 });
 
-test('robot with a localPropertyReader still returns a healthy response directly (fallback NOT triggered)', async () => {
-  const expected = [{ did: 'p1', value: 42 }];
-  const device = makeLocalDevice(() => expected);
-  let fallbackCalls = 0;
-  device.setLocalPropertyReader(() => {
-    fallbackCalls += 1;
-    return [{ did: 'p1', value: 'FROM_FALLBACK' }];
-  });
-  const result = await device.getMiotProperties([{ did: 'p1' }]);
-  assert.deepEqual(result, expected, 'healthy local response must be returned directly');
-  assert.equal(fallbackCalls, 0, 'legacy fallback reader must not run when the local response is valid');
-});
+test('a device that does not know get_properties makes the polling unsupported, a timeout does not', async () => {
+  const unknown = makeLocalDevice(() => { throw { code: -32601, message: 'Method not found' }; });
+  unknown.addPropertyByString('fan:on', '{"siid":2,"piid":1,"type":"urn:x:property:on:1:x:1","description":"On","format":"bool","access":["read"]}');
+  await assert.rejects(() => unknown.requestPropertyChunk(['fan:on']), Errors.UnsupportedLocalMiotPropertyPolling);
 
-test('robot fallback only runs on a thrown local error', async () => {
-  const device = makeLocalDevice(() => {
-    throw new Error('transient blip');
-  });
-  let fallbackCalls = 0;
-  const fallbackResult = [{ did: 'p1', value: 7 }];
-  device.setLocalPropertyReader(() => {
-    fallbackCalls += 1;
-    return fallbackResult;
-  });
-  const result = await device.getMiotProperties([{ did: 'p1' }]);
-  assert.equal(fallbackCalls, 1, 'fallback reader must run once when the local send throws');
-  assert.deepEqual(result, fallbackResult);
+  const slow = makeLocalDevice(() => { throw new Error('local timeout'); });
+  slow.addPropertyByString('fan:on', '{"siid":2,"piid":1,"type":"urn:x:property:on:1:x:1","description":"On","format":"bool","access":["read"]}');
+  await assert.rejects(() => slow.requestPropertyChunk(['fan:on']), /local timeout/);
 });
