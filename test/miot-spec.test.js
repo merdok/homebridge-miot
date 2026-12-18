@@ -18,7 +18,6 @@ function newSpec() {
 
 function newDevice() {
   const md = new MiotDevice('127.0.0.1', 'token', 'did', 'test.model.x', 'Device', noopLogger);
-  md.isConnectedToCloud = () => false;
   return md;
 }
 

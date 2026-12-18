@@ -55,7 +55,7 @@ async function fixture(t, model = MODEL) {
     miot.connection.localConnected = true;
     miot.connection.miioProtocol.getDevice(miot.connection.ip).deviceInfo = { model };
     if (model !== MODEL) miot.setMiotSpec(otherPurifierSpec);
-    miot.setMiotProperties = async properties => {
+    miot.connection.setMiotProperties = async properties => {
       writes.push(...properties);
       await beforeWrite(properties);
       return properties.map(() => ({ code: 0 }));

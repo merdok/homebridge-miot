@@ -84,7 +84,7 @@ test('a model the plugin uses the MiCloud for is read over the local network', a
   } });
   assert.equal(result.ok, true);
   assert.equal(result.info.requiresMiCloud, true);
-  assert.equal(miotDevice.getConnection(), Connection.LOCAL, 'the check only uses the local network');
+  assert.equal(miotDevice.connection.getConnection(), Connection.LOCAL, 'the check only uses the local network');
   assert.equal(miotDevice.shouldUseMiCloud(), false);
 });
 

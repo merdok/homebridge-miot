@@ -32,7 +32,7 @@ function makeLocalDevice(sendImpl) {
 test('non-robot device returns the raw local property response unchanged', async () => {
   const expected = [{ did: 'p1', value: 1 }];
   const device = makeLocalDevice(() => expected);
-  const result = await device.getMiotProperties([{ did: 'p1' }]);
+  const result = await device.connection.getMiotProperties([{ did: 'p1' }]);
   assert.deepEqual(result, expected);
 });
 
@@ -40,7 +40,7 @@ test('non-robot device propagates local get_properties errors (no swallow, no fa
   const device = makeLocalDevice(() => {
     throw new Error('local timeout');
   });
-  await assert.rejects(() => device.getMiotProperties([{ did: 'p1' }]), /local timeout/);
+  await assert.rejects(() => device.connection.getMiotProperties([{ did: 'p1' }]), /local timeout/);
 });
 
 test('a device that does not know get_properties makes the polling unsupported, a timeout does not', async () => {

@@ -24,7 +24,7 @@ test('property chunks are requested sequentially, not all at once', async () => 
   let inFlight = 0;
   let maxConcurrent = 0;
   const order = [];
-  md.getMiotProperties = async (params) => {
+  md.connection.getMiotProperties = async (params) => {
     inFlight += 1;
     maxConcurrent = Math.max(maxConcurrent, inFlight);
     order.push(params[0].piid);

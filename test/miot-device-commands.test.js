@@ -27,7 +27,7 @@ function makeDevice() {
 
 test('setProperty returns the answer, updates the value and emits', async () => {
   const { md, emitted } = makeDevice();
-  md.setMiotProperties = async () => [{ code: 0 }];
+  md.connection.setMiotProperties = async () => [{ code: 0 }];
   assert.deepEqual(await md.setProperty(md.getProperty('fan:on'), true), [{ code: 0 }]);
   assert.equal(md.getProperty('fan:on').getValue(), true);
   assert.deepEqual(emitted, [[Events.MIOT_DEVICE_PROPERTY_VALUE_SET, md.getProperty('fan:on')]]);
@@ -35,7 +35,7 @@ test('setProperty returns the answer, updates the value and emits', async () => 
 
 test('setProperty throws when the device does not accept the value', async () => {
   const { md, emitted } = makeDevice();
-  md.setMiotProperties = async () => [{ code: -4004 }];
+  md.connection.setMiotProperties = async () => [{ code: -4004 }];
   await assert.rejects(() => md.setProperty(md.getProperty('fan:on'), true), /Error while setting property fan:on/);
   assert.equal(md.getProperty('fan:on').isValueInitial, true, 'the value is not changed');
   assert.deepEqual(emitted, []);
@@ -44,17 +44,17 @@ test('setProperty throws when the device does not accept the value', async () =>
 test('setProperty throws when the device is not connected', async () => {
   const { md } = makeDevice();
   md.connection.localConnected = false;
-  md.setMiotProperties = async () => assert.fail('not sent');
+  md.connection.setMiotProperties = async () => assert.fail('not sent');
   await assert.rejects(() => md.setProperty(md.getProperty('fan:on'), true), /Device not connected/);
 });
 
 test('executeAction returns the result and emits, or throws', async () => {
   const { md, emitted } = makeDevice();
-  md.miotAction = async () => ({ code: 0, out: [] });
+  md.connection.miotAction = async () => ({ code: 0, out: [] });
   assert.deepEqual(await md.executeAction(md.getAction('fan:toggle')), { code: 0, out: [] });
   assert.deepEqual(emitted, [[Events.MIOT_DEVICE_ACTION_EXECUTED, md.getAction('fan:toggle')]]);
 
-  md.miotAction = async () => ({ code: -4001 });
+  md.connection.miotAction = async () => ({ code: -4001 });
   await assert.rejects(() => md.executeAction(md.getAction('fan:toggle')), /Error while executing action fan:toggle/);
   await assert.rejects(() => md.executeAction(null), /Missing action/);
 });
@@ -83,13 +83,13 @@ test('the HomeKit helpers of a device only log a failed set or action', async ()
   const logged = [];
   class FanDevice extends BaseDevice {}
   const device = new FanDevice(md, 'Fan', { ...noopLogger, debug: message => logged.push(message) });
-  md.setMiotProperties = async () => [{ code: -4004 }];
-  md.miotAction = async () => ({ code: -4001 });
+  md.connection.setMiotProperties = async () => [{ code: -4004 }];
+  md.connection.miotAction = async () => ({ code: -4001 });
   assert.equal(await device.setPropertyValue('fan:on', true), undefined);
   assert.equal(await device.fireAction('fan:toggle'), undefined);
   assert.equal(logged.length, 2);
 
-  md.setMiotProperties = async () => [{ code: 0 }];
+  md.connection.setMiotProperties = async () => [{ code: 0 }];
   assert.deepEqual(await device.setPropertyValue('fan:on', true), [{ code: 0 }]);
 });
 
@@ -97,7 +97,7 @@ test('executeAction sends named inputs, or what the encoder makes of them for th
   const { md } = makeDevice();
   md.addActionByString('fan:set-level', '{"siid":2,"aiid":2,"type":"urn:miot-spec-v2:action:set-level:00002812:zhimi-za5:1","description":"Set Level","in":[3],"out":[]}');
   const sent = [];
-  md.miotAction = async actionDef => { sent.push(actionDef); return { code: 0 }; };
+  md.connection.miotAction = async actionDef => { sent.push(actionDef); return { code: 0 }; };
   await md.executeAction(md.getAction('fan:set-level'), [2]);
   assert.deepEqual(sent.pop().in, [{ piid: 3, value: 2 }], 'named inputs by default');
 

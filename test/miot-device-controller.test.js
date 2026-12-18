@@ -106,13 +106,13 @@ test('without a configured model and device id the cached ones are used', async 
 test('the connection can be chosen before start()', async t => {
   const { controller } = await makeController(t, { model: 'zhimi.fan.za5', micloud: { forceMiCloud: true } });
   await controller.start();
-  assert.equal(controller.getMiotDevice().getConnection(), null, 'by default the device decides');
+  assert.equal(controller.getMiotDevice().connection.getConnection(), null, 'by default the device decides');
   assert.equal(controller.getMiotDevice().shouldUseMiCloud(), true, 'forceMiCloud');
 
   const { controller: local } = await makeController(t, { model: 'zhimi.fan.za5', micloud: { forceMiCloud: true } });
   local.setConnection(Connection.LOCAL);
   await local.start();
-  assert.equal(local.getMiotDevice().getConnection(), Connection.LOCAL);
+  assert.equal(local.getMiotDevice().connection.getConnection(), Connection.LOCAL);
   assert.equal(local.getMiotDevice().shouldUseMiCloud(), false);
 });
 
