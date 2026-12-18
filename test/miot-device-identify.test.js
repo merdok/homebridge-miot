@@ -19,7 +19,7 @@ function makeDevice(reportedModel, { cloud = false } = {}) {
   device.connection._connectToCloudDevice = async () => {};
   device.connection.getDeviceInfo = () => ({ model: reportedModel });
   device.connection.getCloudDeviceInfo = () => ({ model: reportedModel });
-  device._runTimeoutAction = () => assert.fail('an unknown model must not be retried');
+  device.connection._waitBeforeRetry = async () => assert.fail('an unknown model must not be retried');
   return { device, logs };
 }
 
