@@ -55,9 +55,18 @@ async function runController(t, deviceConfig, { restoredMatterAccessory = null }
 
   plugin({ hap: { Service: {}, Characteristic: {}, uuid: { generate: uuid } }, platformAccessory: class {}, registerPlatform() {} });
   const warnings = [];
-  const log = { debug() {}, info() {}, warn: msg => warnings.push(String(msg)), error: msg => warnings.push(String(msg)) };
+  const log = {
+    debug() {},
+    info() {},
+    warn: msg => {
+      warnings.push(String(msg));
+      if (String(msg).includes('Device disabled')) pollingStarted('disabled');
+    },
+    error: msg => warnings.push(String(msg))
+  };
+  const apiListeners = {};
   const api = {
-    on() {},
+    on: (event, listener) => { apiListeners[event] = listener; },
     user: { storagePath: () => storagePath },
     registerPlatformAccessories: (p, pl, accessories) => seen.hapRegistered.push(...accessories),
     unregisterPlatformAccessories() {},
@@ -83,7 +92,7 @@ async function runController(t, deviceConfig, { restoredMatterAccessory = null }
   let timer;
   const outcome = await Promise.race([polling, new Promise(resolve => { timer = setTimeout(() => resolve('timeout'), 2000); })]);
   clearTimeout(timer);
-  return { outcome, seen, warnings, matterAccessory, storagePath };
+  return { outcome, seen, warnings, matterAccessory, storagePath, apiListeners };
 }
 
 test('a robot in Matter mode gets only a Matter accessory and is polled', async t => {
@@ -125,4 +134,20 @@ test('the Matter cloud connection forces the MiCloud for the device', async t =>
   const { outcome, seen } = await runController(t, { matterMode: 'matter', matterConnection: 'cloud', micloud: { username: 'u' } });
   assert.equal(outcome, 'polling');
   assert.deepEqual(seen.miCloudConfigs[0].device, { username: 'u', forceMiCloud: true });
+});
+
+test('the device is stopped when Homebridge shuts down', async t => {
+  const stop = t.mock.method(MiotDevice.prototype, 'stop', () => {});
+  const { outcome, apiListeners } = await runController(t, { matterMode: 'hap' });
+  assert.equal(outcome, 'polling');
+  assert.equal(stop.mock.callCount(), 0);
+  apiListeners.shutdown();
+  assert.equal(stop.mock.callCount(), 1);
+});
+
+test('a disabled device gets its accessory but is not polled', async t => {
+  const { outcome, seen, warnings } = await runController(t, { matterMode: 'hap', deviceEnabled: false });
+  assert.equal(outcome, 'disabled');
+  assert.equal(seen.hapRegistered.length, 1);
+  assert.deepEqual(warnings, ['[Robot] Device disabled, property polling will not be initiated! Please enable the device in the config.']);
 });

@@ -77,6 +77,7 @@ function makeLocalDevice({ localSubscribe = true, cloud = false } = {}) {
   const device = makeDevice();
   device.miioProtocol = fakeProtocol();
   device.localConnected = true;
+  device.started = true; // as after startPropertyPolling()
   device.shouldUseMiCloud = () => cloud;
   device.setLocalSubscribe(localSubscribe);
   return device;
@@ -96,6 +97,16 @@ test('the subscription only starts when enabled and connected locally', () => {
   assert.ok(local.localSubscriber, 'subscriber created');
   assert.equal(local.localSubscriber.running, true);
   local.localSubscriber.stop();
+});
+
+test('a stopped device does not start the subscription again', () => {
+  const device = makeLocalDevice();
+  device._startLocalSubscription();
+  const subscriber = device.localSubscriber;
+  device.stop();
+  assert.equal(subscriber.running, false);
+  device._startLocalSubscription(); // e.g. a reconnect that was still running
+  assert.equal(subscriber.running, false);
 });
 
 test('setLocalSubscribe only accepts true', () => {

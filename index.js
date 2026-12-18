@@ -1,15 +1,5 @@
-const fs = require('fs').promises;
-const MiotDevice = require('./lib/protocol/MiotDevice.js');
-const DeviceFactory = require('./lib/factories/DeviceFactory.js');
-const MiotSpecUtils = require('./lib/utils/MiotSpecUtils.js');
-const DevTypes = require('./lib/constants/DevTypes.js');
-const Logger = require('./lib/utils/Logger.js');
-const Events = require('./lib/constants/Events.js');
-const {
-  MiotNameResolver,
-  resolveUrn,
-} = require('./lib/utils/MiotNameResolver.js');
 const DeviceConfig = require('./lib/platform/DeviceConfig.js');
+const MiotDeviceController = require('./lib/platform/MiotDeviceController.js');
 const { MATTER_MODE_HAP, getMatterMode, isMatterReady } = require('./lib/matter/MatterExposure.js');
 const MatterDeviceSetup = require('./lib/matter/MatterDeviceSetup.js');
 const MatterStorage = require('./lib/matter/MatterStorage.js');
@@ -32,42 +22,27 @@ module.exports = function(homebridge) {
 };
 
 
-class miotDeviceController {
-  constructor(log, config, globalmicloudconfig, globalNameLanguage, api) {
-    this.log = log;
+// Binds one device to Homebridge. The device itself is set up by a MiotDeviceController, which
+// does not know Homebridge. This class adds the Homebridge part: the accessory UUIDs and the
+// cached accessories, registering the HomeKit and Matter accessories when the device is ready,
+// starting the polling, and stopping the device when Homebridge shuts down.
+class HomebridgeDeviceBinding {
+  constructor(log, config, globalMiCloudConfig, globalNameLanguage, api) {
     this.config = config;
     this.api = api;
 
-    // configuration (ip and token are checked by the platform before a controller is created)
-    this.deviceConfig = new DeviceConfig(config, {
+    // ip and token are checked by the platform before a binding is created
+    const deviceConfig = new DeviceConfig(config, {
       storagePath: api.user.storagePath(),
-      globalMiCloudConfig: globalmicloudconfig,
+      globalMiCloudConfig,
       globalNameLanguage
     });
-    this.name = this.deviceConfig.getName();
-    this.ip = this.deviceConfig.getIp();
-    this.token = this.deviceConfig.getToken();
-    this.deviceId = this.deviceConfig.getDeviceId();
-    this.model = this.deviceConfig.getModel();
-    this.localizationLanguage = this.deviceConfig.getNameLanguage();
-    this.pollingInterval = this.deviceConfig.getPollingInterval();
-    this.propertyChunkSize = this.deviceConfig.getPropertyChunkSize();
-    this.isCustomAccessory = this.deviceConfig.isCustomAccessory();
-    this.deviceEnabled = this.deviceConfig.isEnabled();
-    this.prefsDir = this.deviceConfig.getPrefsDir();
-    this.specDir = this.deviceConfig.getSpecDir();
-    this.localizationDir = this.deviceConfig.getLocalizationDir();
-    this.deviceInfoFile = this.deviceConfig.getDeviceInfoFile();
-    this.cachedMiCloudSessionFile = this.deviceConfig.getMiCloudSessionFile();
+    this.controller = new MiotDeviceController(deviceConfig, { log });
+    this.logger = this.controller.getLogger();
 
-    this.logger = new Logger(log, this.name);
-    this.logger.info(`Got device configuration, initializing device with name: ${this.name}`);
-    this.logger.setDeepDebugLogEnabled(this.deviceConfig.isDeepDebugLogEnabled());
-    this.logger.setSilentLogEnabled(this.deviceConfig.isSilentLogEnabled());
-
-    // generate uuid
     const uuidSeed = getUuidSeed(config);
     this.UUID = Homebridge.hap.uuid.generate(uuidSeed);
+    this.restoredCachedAccessory = null;
 
     // Matter: the connection choice can force the MiCloud connection on or off
     this.matter = new MatterDeviceSetup({
@@ -75,113 +50,45 @@ class miotDeviceController {
       api,
       logger: this.logger,
       uuid: Homebridge.hap.uuid.generate(uuidSeed + ':matter'),
-      roomCacheFile: this.prefsDir + 'matter_rooms_' + this.deviceConfig.getFileId() + '.json',
+      roomCacheFile: deviceConfig.getPrefsDir() + 'matter_rooms_' + deviceConfig.getFileId() + '.json',
       pluginName: PLUGIN_NAME,
       platformName: PLATFORM_NAME
     });
-    this.miCloudConfig = this.deviceConfig.createMiCloudConfig(this.matter.adjustMiCloudConfig(config.micloud));
+    this.controller.setDeviceMiCloudConfig(this.matter.adjustMiCloudConfig(config.micloud));
 
-    // prepare variables
-    this.miotDevice = undefined;
-    this.device = undefined;
-    this.cachedDeviceInfo = {};
-
-    // restored cached accessory
-    this.restoredCachedAccessory = null;
-  }
-
-
-  /*----------========== SETUP ==========----------*/
-
-  async setupController() {
-    // check if the preferences directory exists, if not then create it
-    await this._createDirIfNeeded(this.prefsDir);
-
-    // check if the spec directory exists, if not then create it recursively
-    await this._createDirIfNeeded(this.specDir);
-
-    // first try to load cached device info
-    await this._loadDeviceInfo();
-
-    // afterwards try to load a cached micloud session
-    await this._loadCachedMiCloudSession();
-
-    //init the device and start the device discovery
-    this._initMiotDevice();
-  }
-
-  async _initMiotDevice() {
-    // if the user specified a model then use that, else try to get cached model
-    let deviceId = this.deviceId || this.cachedDeviceInfo.deviceId;
-    let model = this.model || this.cachedDeviceInfo.model;
-
-    this.miotDevice = new MiotDevice(this.ip, this.token, deviceId, model, this.name, this.logger);
-    this.miotDevice.setLocalDiscovery(this.config.localDiscovery);
-    this.miotDevice.setLocalSubscribe(this.config.localSubscribe);
-    this.miotDevice.setPollingInterval(this.pollingInterval);
-    if (this.config.localSubscribe === true && this.api && typeof this.api.on === 'function') {
-      // ask the device to stop pushing to us when Homebridge stops (best effort)
-      this.api.on('shutdown', () => this.miotDevice && this.miotDevice.stopLocalSubscription());
-    }
-    this.miotDevice.setMiCloudConfig(this.miCloudConfig);
-
-    this.miotDevice.on(Events.MIOT_DEVICE_IDENTIFIED, async (miotDevice) => {
-      // init the actual device
-      this._initDevice(miotDevice).catch((err) => {
-        this.logger.error(`Failed to initialize device ${this.name}: ${err.message}`);
-      });
-    });
-
-    this.miotDevice.on(Events.MIOT_DEVICE_SPEC_FETCHED, (miotDevice) => {
-      // save miot spec
-      this._saveMiotSpec(miotDevice);
-    });
-
-    this.miotDevice.on(Events.MIOT_DEVICE_CONNECTED, (miotDevice) => {
-      // save device information
-      this._saveDeviceInfo(miotDevice);
-    });
-
-    this.miotDevice.identify();
-  }
-
-  async _initDevice(miotDevice) {
-    if (!this.device) {
-      this.logger.info('Initializing device!');
-      this.device = await DeviceFactory.createDevice(miotDevice, this.specDir, this.name, this.isCustomAccessory, this.logger);
-      if (this.device) {
-        await this.device.initDevice(this.propertyChunkSize);
-        const urn = resolveUrn(this.device.getMiotSpec(), this.device.getMiotSpecUrl());
-        const nameResolver = await MiotNameResolver.create({
-          language: this.localizationLanguage,
-          urn,
-          cacheDir: this.localizationDir,
-          logger: this.logger,
-        }).catch((err) => {
-          this.logger.warn(`Could not initialize generated-name localization: ${err.message}. Falling back to source names.`);
-          return new MiotNameResolver();
-        });
-        this.device.setHomeKitNameResolver(nameResolver);
-        if (this.device.getType() === DevTypes.UNKNOWN) {
-          this.logger.warn(`Device not supported! Using a generic device with limited properties! Consider requesting device support!`);
-        } else if (this.device.getType() === DevTypes.CUSTOM) {
-          this.logger.info(`Successfully created a custom accessory device! It is a ${this.device.getDeviceName()}. Make sure to configure the properties and actions!`);
-        } else {
-          this.logger.info(`Successfully created a ${this.device.getType()} device! It is a ${this.device.getDeviceName()}.`);
-        }
-        this.matter.attach(miotDevice, this.device, this.cachedDeviceInfo);
-        await this.matter.prepareConnection();
-        await this.prepareAccessoryAndStartPolling();
-      } else {
-        this.logger.warn(`Something went wrong during device creation! Initialization failed, cannot create device!`);
-      }
+    this.controller.on(MiotDeviceController.DEVICE_READY, device => this._exposeDevice(device));
+    if (typeof api.on === 'function') {
+      // stop polling and ask the device to stop pushing to us (best effort)
+      api.on('shutdown', () => this.controller.stop());
     }
   }
 
+  start() {
+    return this.controller.start();
+  }
 
-  /*----------========== SETUP SERVICES ==========----------*/
+  getAccessoryUuid() {
+    return this.UUID;
+  }
 
-  async prepareAccessoryAndStartPolling() {
+  getMatterAccessoryUuid() {
+    return this.matter.getAccessoryUuid();
+  }
+
+  setRestoredCachedAccessory(accessory) {
+    this.restoredCachedAccessory = accessory;
+  }
+
+  setRestoredCachedMatterAccessory(accessory) {
+    this.matter.setRestoredAccessory(accessory);
+  }
+
+  // Registers the accessories of the ready device, then starts the polling.
+  async _exposeDevice(device) {
+    const cachedDeviceInfo = this.controller.getCachedDeviceInfo();
+    this.matter.attach(this.controller.getMiotDevice(), device, cachedDeviceInfo);
+    await this.matter.prepareConnection();
+
     const exposure = this.matter.getExposure();
     const exposeHap = this.matter.exposesHap(exposure);
     let hasRegisteredAccessory = false;
@@ -200,12 +107,12 @@ class miotDeviceController {
     }
 
     if (exposeHap) {
-      this.device.initDeviceAccessory(this.getAccessoryUuid(), this.matter.getHapAccessoryConfig(exposure), this.api, this.cachedDeviceInfo);
+      device.initDeviceAccessory(this.getAccessoryUuid(), this.matter.getHapAccessoryConfig(exposure), this.api, cachedDeviceInfo);
     }
 
-    if (exposeHap && this.device.getAccessoryWrapper() && this.device.getAccessories().length > 0) {
-      this.logger.info(`Registering ${this.device.getAccessories().length} accessories!`);
-      this.api.registerPlatformAccessories(PLUGIN_NAME, PLATFORM_NAME, this.device.getAccessories());
+    if (exposeHap && device.getAccessoryWrapper() && device.getAccessories().length > 0) {
+      this.logger.info(`Registering ${device.getAccessories().length} accessories!`);
+      this.api.registerPlatformAccessories(PLUGIN_NAME, PLATFORM_NAME, device.getAccessories());
       hasRegisteredAccessory = true;
     }
 
@@ -217,90 +124,13 @@ class miotDeviceController {
       await this.matter.removeStaleAccessory();
     }
 
-    if (hasRegisteredAccessory && this.deviceEnabled) {
+    if (hasRegisteredAccessory && this.controller.isEnabled()) {
       this.logger.info('Accessory ready. Connecting to the device...');
-      this.miotDevice.startPropertyPolling();
+      this.controller.startPolling();
     } else if (hasRegisteredAccessory) {
       this.logger.warn('Device disabled, property polling will not be initiated! Please enable the device in the config.');
     }
   }
-
-  /*----------========== PUBLIC ==========----------*/
-
-  getAccessoryUuid() {
-    return this.UUID;
-  }
-
-  getMatterAccessoryUuid() {
-    return this.matter.getAccessoryUuid();
-  }
-
-  setRestoredCachedAccessory(accessory) {
-    this.restoredCachedAccessory = accessory;
-  }
-
-  setRestoredCachedMatterAccessory(accessory) {
-    this.matter.setRestoredAccessory(accessory);
-  }
-
-
-  /*----------========== HELPERS ==========----------*/
-
-  _saveDeviceInfo(miotDevice) {
-    if (miotDevice) {
-      this.cachedDeviceInfo.model = miotDevice.getModel();
-      this.cachedDeviceInfo.deviceId = miotDevice.getDeviceId();
-      this.cachedDeviceInfo.firmwareRev = miotDevice.getFirmwareRevision();
-      const deviceInfo = JSON.stringify(this.cachedDeviceInfo);
-      fs.writeFile(this.deviceInfoFile, deviceInfo, 'utf8').then(() => {
-        this.logger.debug('Successfully saved device info!');
-      }).catch((err) => {
-        this.logger.debug(`Could not write device info! Error: ${err}`);
-      });
-    }
-  }
-
-  async _loadDeviceInfo() {
-    try {
-      const deviceInfo = await fs.readFile(this.deviceInfoFile, 'utf8');
-      if (deviceInfo) {
-        this.cachedDeviceInfo = JSON.parse(deviceInfo);
-        this.logger.debug(`Found cached device information: ${this.cachedDeviceInfo.model}`);
-      }
-    } catch (err) {
-      this.logger.debug('No cached device info found!');
-    }
-  }
-
-  async _loadCachedMiCloudSession() {
-    try {
-      const cachedSession = await fs.readFile(this.cachedMiCloudSessionFile, 'utf8');
-      if (cachedSession) {
-        this.miCloudConfig.cachedSession = JSON.parse(cachedSession);
-        this.logger.debug(`Found cached MiCloud session from: ${this.miCloudConfig.cachedSession.loggedInAt}`);
-      }
-    } catch (err) {
-      this.logger.debug('No cached MiCloud session found!');
-    }
-  }
-
-  _saveMiotSpec(miotDevice) {
-    if (miotDevice && miotDevice.getMiotSpec()) {
-      MiotSpecUtils.saveCachedSpec(miotDevice.getModel(), this.specDir, miotDevice.getMiotSpec(), this.logger);
-    }
-  }
-
-  async _createDirIfNeeded(dir) {
-    try {
-      await fs.access(dir)
-    } catch (err) {
-      this.logger.debug(`Directory ${dir} is missing! Creating!`);
-      await fs.mkdir(dir, {
-        recursive: true
-      });
-    }
-  }
-
 }
 
 
@@ -387,25 +217,25 @@ class miotPlatform {
   }
 
   initDevice(deviceConfig) {
-    const newDevCtrl = new miotDeviceController(
+    const deviceBinding = new HomebridgeDeviceBinding(
       this.log,
       deviceConfig,
       this.config.micloud,
       this.config.nameLanguage,
       this.api,
     );
-    const restoredAccessory = this.cachedAccessories.find(accessory => accessory.UUID === newDevCtrl.getAccessoryUuid());
-    const restoredMatterAccessoryIndex = this.cachedMatterAccessories.findIndex(accessory => accessory.UUID === newDevCtrl.getMatterAccessoryUuid());
+    const restoredAccessory = this.cachedAccessories.find(accessory => accessory.UUID === deviceBinding.getAccessoryUuid());
+    const restoredMatterAccessoryIndex = this.cachedMatterAccessories.findIndex(accessory => accessory.UUID === deviceBinding.getMatterAccessoryUuid());
     const restoredMatterAccessory = restoredMatterAccessoryIndex > -1 ? this.cachedMatterAccessories[restoredMatterAccessoryIndex] : null;
     if (restoredAccessory) {
-      newDevCtrl.setRestoredCachedAccessory(restoredAccessory);
+      deviceBinding.setRestoredCachedAccessory(restoredAccessory);
       this.cachedAccessories = this.cachedAccessories.filter(item => item !== restoredAccessory); // remove the cached accessory from the list since the controller will remove it later.
     }
     if (restoredMatterAccessory) {
-      newDevCtrl.setRestoredCachedMatterAccessory(restoredMatterAccessory);
+      deviceBinding.setRestoredCachedMatterAccessory(restoredMatterAccessory);
       this.cachedMatterAccessories.splice(restoredMatterAccessoryIndex, 1);
     }
-    newDevCtrl.setupController().catch((err) => {
+    deviceBinding.start().catch((err) => {
       this.log.error(`Failed to setup device ${deviceConfig.name}: ${err.message}`);
     }); // begin the controller setup
   }
