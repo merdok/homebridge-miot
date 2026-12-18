@@ -63,7 +63,7 @@ test('a stale cached session retries once with configured credentials and saves 
   assert.equal(requests, 2);
   assert.equal(logins, 1);
   assert.equal(saves, 1);
-  assert.equal(device.miCloudConfig.cachedSession.serviceToken, 'refreshed-session');
+  assert.equal(device.miCloudConfig.getCachedSession().serviceToken, 'refreshed-session');
 });
 
 test('cached-session-only failures propagate without login attempts or changing local connectivity', async t => {
@@ -86,7 +86,7 @@ test('credentials-only map access does not opt the user into session caching', a
   t.mock.method(MiCloud.prototype, 'getInterimFile', async () => Buffer.from('map'));
   device._saveReachabilitySession = () => assert.fail('session caching is disabled');
   await device.getMiCloudFile('test/map');
-  assert.equal(device.miCloudConfig.cachedSession, token);
+  assert.equal(device.miCloudConfig.getCachedSession(), token);
 });
 
 test('temporary session refactor preserves reachability and offline error handling', async t => {

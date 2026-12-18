@@ -1,6 +1,7 @@
 const assert = require('node:assert/strict');
 const test = require('node:test');
 
+const MiCloudConfig = require('../lib/protocol/micloud/MiCloudConfig.js');
 const MiotDevice = require('../lib/protocol/MiotDevice.js');
 const Errors = require('../lib/utils/Errors.js');
 
@@ -13,7 +14,7 @@ function makeDevice() {
   const record = level => msg => logs.push({ level, msg: String(msg) });
   const device = Object.create(MiotDevice.prototype);
   Object.assign(device, {
-    ip: '192.0.2.1', token: 'test-token', deviceId: '123', localConnected: false,
+    ip: '192.0.2.1', token: 'test-token', deviceId: '123', localConnected: false, miCloudConfig: new MiCloudConfig(),
     reconnectTimeoutTime: 40000,
     logger: { info: record('info'), warn: record('warn'), error: record('error'), debug: record('debug'), deepDebug() {} },
     emit() {},
