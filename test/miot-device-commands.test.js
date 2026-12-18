@@ -2,6 +2,7 @@ const assert = require('node:assert/strict');
 const test = require('node:test');
 
 const Events = require('../lib/constants/Events.js');
+const Transport = require('../lib/constants/Transport.js');
 const MiotDevice = require('../lib/protocol/MiotDevice.js');
 const BaseDevice = require('../lib/base/BaseDevice.js');
 
@@ -90,4 +91,22 @@ test('the HomeKit helpers of a device only log a failed set or action', async ()
 
   md.setMiotProperties = async () => [{ code: 0 }];
   assert.deepEqual(await device.setPropertyValue('fan:on', true), [{ code: 0 }]);
+});
+
+test('executeAction sends named inputs, or what the encoder makes of them for the route', async () => {
+  const { md } = makeDevice();
+  md.addActionByString('fan:set-level', '{"siid":2,"aiid":2,"type":"urn:miot-spec-v2:action:set-level:00002812:zhimi-za5:1","description":"Set Level","in":[3],"out":[]}');
+  const sent = [];
+  md.miotAction = async actionDef => { sent.push(actionDef); return { code: 0 }; };
+  await md.executeAction(md.getAction('fan:set-level'), [2]);
+  assert.deepEqual(sent.pop().in, [{ piid: 3, value: 2 }], 'named inputs by default');
+
+  const routes = [];
+  md.setActionParamsEncoder((action, params, transport) => { routes.push(transport); return params; });
+  await md.executeAction(md.getAction('fan:set-level'), [2]);
+  assert.deepEqual(sent.pop().in, [2]);
+  md.shouldUseMiCloud = () => true;
+  md.isConnectedToCloud = () => true;
+  await md.executeAction(md.getAction('fan:set-level'), [2]);
+  assert.deepEqual(routes, [Transport.LOCAL, Transport.CLOUD]);
 });
