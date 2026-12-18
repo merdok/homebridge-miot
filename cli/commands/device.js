@@ -2,10 +2,11 @@ const log = require('../log');
 const chalk = require('chalk');
 const envPaths = require('env-paths');
 const MiioProtocolHelper = require('../../lib/tools/MiioProtocolHelper');
-const { runDeviceCheck } = require('../../lib/tools/DeviceCheck');
+const MiotSpecFetcher = require('../../lib/spec/MiotSpecFetcher');
+const { runDeviceReport } = require('../../lib/tools/DeviceCheck');
 
 exports.command = 'device <ip>';
-exports.description = 'Set up a device like the plugin does in Homebridge, and show which device class it uses and the values it reads';
+exports.description = 'Check a device completely: the connection, local MIoT, how the plugin sets it up (device class and the values it reads) and LAN push updates';
 exports.builder = {
   token: {
     required: false,
@@ -24,7 +25,19 @@ exports.builder = {
     alias: 'w',
     type: 'number',
     default: 30,
-    description: 'Seconds to wait for the device'
+    description: 'Seconds to wait for the plugin to set the device up'
+  },
+  retries: {
+    required: false,
+    alias: 'r',
+    type: 'number',
+    description: 'Number of retries of the connection check'
+  },
+  timeout: {
+    required: false,
+    alias: 'T',
+    type: 'number',
+    description: 'Timeout of the connection check in milliseconds'
   },
   debug: {
     required: false,
@@ -34,16 +47,7 @@ exports.builder = {
   }
 };
 
-// The plugin logs warnings and errors; with --debug also everything else.
-function pluginLog(debug) {
-  const plain = message => log.plain(chalk.gray(message));
-  return {
-    info: message => debug && plain(message),
-    debug: message => debug && plain(message),
-    warn: message => log.warn(message),
-    error: message => log.error(message)
-  };
-}
+const TITLES = { connection: 'Connection', miot: 'Local MIoT', plugin: 'Plugin', subscribe: 'LAN push updates' };
 
 function printInfo(info) {
   log.plain(`  Model:         ${chalk.bold(info.model)}`);
@@ -59,8 +63,17 @@ function printInfo(info) {
   }
 }
 
+function printProperties(properties) {
+  const notRead = properties.filter(property => !property.read).length;
+  log.plain(`  Properties (${properties.length} readable${notRead > 0 ? `, ${notRead} not requested by the plugin` : ''}):`);
+  for (const property of properties) {
+    const value = property.read ? chalk.bold(JSON.stringify(property.value)) : chalk.gray('not requested');
+    log.plain(`    ${property.name} ${chalk.gray(`(${property.id})`)}: ${value}`);
+  }
+}
+
 exports.handler = async argv => {
-  const { ip, token, model, wait, debug } = argv;
+  const { ip, token, model, wait, retries, timeout, debug } = argv;
 
   const storedToken = MiioProtocolHelper.getStoredToken(ip);
   if (!storedToken && !token) {
@@ -68,40 +81,41 @@ exports.handler = async argv => {
     process.exit(1);
   }
 
-  log.info(`Setting up the device at ${chalk.yellow(ip)} like the plugin does...`);
-  const result = await runDeviceCheck({
+  // the plugin log apart from its warnings and errors (which are part of the report), with --debug
+  const plain = message => debug && log.plain(chalk.gray(message));
+  MiioProtocolHelper.logger.setDeepDebugLogEnabled(!!debug);
+
+  log.info(`Checking the device at ${chalk.yellow(ip)}...`);
+  const result = await runDeviceReport({
+    protocol: MiioProtocolHelper.miioProtocol,
     ip,
     token: token || storedToken,
     model,
     storagePath: envPaths('miot').cache,
-    log: pluginLog(debug),
+    log: { info: plain, debug: plain },
     timeoutMs: wait * 1000,
-    deepDebug: !!debug
+    retries,
+    timeout,
+    fetchSpec: model => MiotSpecFetcher.fetchMiotSpecByModel(model, true)
   });
 
-  if (result.info) {
+  let lastCheck = null;
+  for (const { check, level, text } of result.steps) {
+    if (check !== lastCheck) {
+      log.plain('');
+      log.plain(chalk.bold(TITLES[check] || check));
+      lastCheck = check;
+      if (check === 'plugin' && result.info) {
+        printInfo(result.info);
+        if (result.properties) printProperties(result.properties);
+      }
+    }
+    log[level](text);
+  }
+  if (debug && result.lanInfo) {
     log.plain('');
-    printInfo(result.info);
-  }
-
-  if (!result.ok) {
-    log.plain('');
-    log.error(result.reason);
-    process.exit(1);
-  }
-
-  log.plain('');
-  const notRead = result.properties.filter(property => !property.read).length;
-  log.plain(`Properties (${result.properties.length} readable${notRead > 0 ? `, ${notRead} not requested by the plugin` : ''}):`);
-  for (const property of result.properties) {
-    const value = property.read ? chalk.bold(JSON.stringify(property.value)) : chalk.gray('not requested');
-    log.plain(`  ${property.name} ${chalk.gray(`(${property.id})`)}: ${value}`);
+    log.plain(`Device info: ${JSON.stringify(result.lanInfo, null, 2)}`);
   }
   log.plain('');
-  if (['model', 'custom'].includes(result.info.deviceClass.kind)) {
-    log.success('The device works with the plugin.');
-  } else {
-    log.warn(`The device answers, but the plugin only supports it partly: ${result.info.deviceClass.text}. Consider requesting device support.`);
-  }
-  process.exit(0);
+  process.exit(result.ok ? 0 : 1);
 };

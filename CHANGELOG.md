@@ -7,11 +7,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ## [Unreleased]
 ### Added
 - Added device support for the Xiaomi Robot Vacuum X20 Max (`xiaomi.vacuum.d109gl`), including local MIoT support, `Charged` dock status, `continue-sweep` resume action, side brush monitoring, and Matter operational error mapping for fault `210030` (`WaterTankEmpty`) (thanks @devy1540).
-- New CLI command `miot device <ip> -t <token>`: it sets a device up the same way the plugin does in Homebridge, without starting Homebridge, and shows the device class the plugin uses for it and the values of the properties it reads. Please add its output when you report a problem with a device.
+- New CLI command `miot device <ip> -t <token>`: it checks a device completely, without starting Homebridge. It tests the connection and local MIoT like `miot test`, sets the device up the same way the plugin does in Homebridge and shows the device class the plugin uses for it and the values of the properties it reads, and checks whether the device supports LAN push updates (`localSubscribe`). Please add its output when you report a problem with a device.
 
 ### Changed
 - When Homebridge shuts down, every device now stops polling and reconnecting. Before, only the LAN push updates (`localSubscribe`) were ended.
 - Requires Homebridge 1.8.5 or later, or Homebridge 2. Earlier Homebridge versions do not run on Node.js 22, which this plugin now needs.
+- **Test device** in the plugin settings now shows the same report as `miot device`, so it also tells how the plugin sets the device up (the device class and how many values it reads).
 - Updated `@homebridge/plugin-ui-utils` (used by the plugin settings page in the Homebridge UI) from 0.0.19 to 2.3.1.
 
 ### Fixed

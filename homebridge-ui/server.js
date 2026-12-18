@@ -7,10 +7,12 @@ const Constants = require('../lib/constants/Constants.js');
 const MiotSpecClassGenerator = require('../lib/tools/MiotSpecClassGenerator');
 const MiotSpecFetcher = require('../lib/spec/MiotSpecFetcher');
 const MiioProtocol = require('../lib/protocol/miio/MiioProtocol');
-const LanChecks = require('../lib/tools/LanChecks');
+const { runDeviceReport } = require('../lib/tools/DeviceCheck');
 const Logger = require("../lib/utils/Logger");
 const TimeUtils = require('../lib/utils/TimeUtils.js');
 const fs = require('fs').promises;
+const os = require('os');
+const path = require('path');
 
 class UiServer extends HomebridgePluginUiServer {
   constructor() {
@@ -168,7 +170,8 @@ class UiServer extends HomebridgePluginUiServer {
     }
   }
 
-  // Same checks as `miot test`: connection, local MIoT, and LAN push updates.
+  // Same report as `miot device`: connection, local MIoT, the device set up like the plugin does, and
+  // LAN push updates.
   async testDevice(params = {}) {
     const ip = String(params.ip || '').trim();
     const token = String(params.token || '').trim();
@@ -182,12 +185,18 @@ class UiServer extends HomebridgePluginUiServer {
     // a separate socket per test, so a test never interferes with another one
     const protocol = new MiioProtocol(new Logger());
     try {
-      const result = await LanChecks.runDeviceTest(protocol, ip, token, {
+      const result = await runDeviceReport({
+        protocol,
+        ip,
+        token,
+        // its own folder for the spec and device cache, apart from the one of the running plugin
+        storagePath: path.join(os.tmpdir(), 'homebridge-miot-device-test'),
+        timeoutMs: 30000,
         retries: 1,
         timeout: 5000,
         fetchSpec: model => MiotSpecFetcher.fetchMiotSpecByModel(model, true)
       });
-      return { success: true, ...result };
+      return { success: true, steps: result.steps };
     } catch (err) {
       return { success: false, error: err.message };
     } finally {

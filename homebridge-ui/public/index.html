@@ -166,7 +166,7 @@
 
     <div aria-labelledby="deviceTest" class="collapse" data-parent="#accordion" id="deviceTestSection">
       <div class="card-body">
-        <p class="text-white-50">Checks whether homebridge-miot can reach the device over the local network, whether the device can be controlled locally (local MIoT) or needs the MiCloud, and whether it supports LAN push updates (<code>localSubscribe</code>). Same as the <code>miot test</code> command.</p>
+        <p class="text-white-50">Checks whether homebridge-miot can reach the device over the local network, whether the device can be controlled locally (local MIoT) or needs the MiCloud, how the plugin sets it up (device class and the values it reads), and whether it supports LAN push updates (<code>localSubscribe</code>). Same as the <code>miot device</code> command.</p>
         <form>
           <div class="form-group">
             <label for="deviceTestSelect">Configured device</label>
@@ -915,7 +915,7 @@
 
     function showDeviceTestResult(steps) {
       const levels = { success: 'alert-success', error: 'alert-danger', warn: 'alert-warning', info: 'alert-info' };
-      const titles = { connection: 'Connection', miot: 'Local MIoT', subscribe: 'LAN push updates' };
+      const titles = { connection: 'Connection', miot: 'Local MIoT', plugin: 'Plugin', subscribe: 'LAN push updates' };
       const container = $('.device-test-result').empty();
       let lastCheck = null;
       steps.forEach(({ check, level, text }) => {

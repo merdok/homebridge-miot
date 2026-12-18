@@ -42,7 +42,7 @@ body:
     attributes:
       label: Device test result
       description: |
-        Run **Test device** in the plugin settings in the Homebridge UI, or `miot test <ip> -t <token>`, and paste the result. It shows whether the device can be reached, can be controlled locally, and supports LAN push updates.
+        Run **Test device** in the plugin settings in the Homebridge UI, or `miot device <ip> -t <token>`, and paste the result. It shows whether the device can be reached, can be controlled locally, and supports LAN push updates.
       render: shell
   - type: textarea
     id: config

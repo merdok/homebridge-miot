@@ -197,9 +197,13 @@ test('miot subscribe prints the pushes and unsubscribes at the end', async () =>
   assert.ok(device.methods().includes('miIO.unsub'), 'unsubscribed');
 });
 
-test('miot device sets the device up like the plugin and shows its class and values', async () => {
+test('miot device checks the connection, local MIoT, the plugin setup and LAN push updates', async () => {
   const { code, out } = await runCli(['device', IP, '-t', TOKEN, '--wait', '20']);
   noCrash(out);
+  assert.match(out, /Connection\n.*Connected to zhimi\.fan\.za5 at 127\.0\.0\.1\. Token and ip are correct\./);
+  assert.match(out, /Local MIoT\n.*Local MIoT works/);
+  assert.match(out, /Plugin\n {2}Model:/, 'the plugin section shows the device');
+  assert.match(out, /LAN push updates\n.*LAN push updates are supported/);
   assert.equal(code, 0, out);
   assert.match(out, /Model: +zhimi\.fan\.za5/);
   assert.match(out, /Name: +Smartmi Standing Fan 3/);
@@ -210,14 +214,16 @@ test('miot device sets the device up like the plugin and shows its class and val
   assert.match(out, /fan:on \(2\.1\): true/);
   assert.match(out, /custom-service:button-press \(6\.1\): not requested/);
   assert.match(out, /Properties \(19 readable, 3 not requested by the plugin\):/);
-  assert.match(out, /The device works with the plugin\./);
+  assert.match(out, /The device works with the plugin: a device class for this model \(ZhimiFanZa5\), 16 properties read\./);
   assert.ok(device.methods().includes('get_properties'), 'the properties were read');
-  assert.ok(!device.methods().includes('miIO.sub'), 'no LAN subscription');
+  assert.equal(device.methods().filter(method => method === 'miIO.sub').length, 1, 'only the LAN push check subscribes, not the plugin');
+  assert.ok(device.methods().includes('miIO.unsub'), 'and unsubscribes again');
 });
 
 test('miot device reports a device that does not answer', async () => {
-  const { code, out } = await runCli(['device', '127.0.0.2', '-t', TOKEN, '--wait', '2']);
+  const { code, out } = await runCli(['device', '127.0.0.2', '-t', TOKEN, '--retries', '0', '--timeout', '1000']);
   noCrash(out);
   assert.equal(code, 1, out);
-  assert.match(out, /The device did not answer within 2 seconds\./);
+  assert.match(out, /Could not connect to the device at 127\.0\.0\.2: .*Make sure the ip and token are correct\./);
+  assert.doesNotMatch(out, /Plugin/, 'no plugin setup without a connection');
 });

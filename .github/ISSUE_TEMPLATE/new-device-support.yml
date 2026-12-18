@@ -27,7 +27,7 @@ body:
     attributes:
       label: Device test result
       description: |
-        Run **Test device** in the plugin settings in the Homebridge UI, or `miot test <ip> -t <token>`, and paste the result. It shows whether the device can be controlled locally or needs the MiCloud, and whether it supports LAN push updates.
+        Run **Test device** in the plugin settings in the Homebridge UI, or `miot device <ip> -t <token>`, and paste the result. It shows whether the device can be controlled locally or needs the MiCloud, and whether it supports LAN push updates.
       render: shell
   - type: dropdown
     id: micloud

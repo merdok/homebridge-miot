@@ -29,3 +29,21 @@ test('the UI device test rejects a missing ip or a malformed token without conta
   assert.match((await handlers['/test-device']({ ip: '192.0.2.1', token: 'abc' })).error, /token/);
   assert.match((await handlers['/test-device']({ ip: 'not an ip', token: '0'.repeat(32) })).error, /ip address/);
 });
+
+test('the UI device test returns the steps of the device report and closes its socket', async t => {
+  const os = require('node:os');
+  const DeviceCheck = require('../lib/tools/DeviceCheck.js');
+  const MiioProtocol = require('../lib/protocol/miio/MiioProtocol.js');
+  const steps = [{ check: 'connection', level: 'success', text: 'Connected' }, { check: 'plugin', level: 'success', text: 'works' }];
+  const reportRun = t.mock.method(DeviceCheck, 'runDeviceReport', async () => ({ ok: true, info: { model: 'zhimi.fan.za5' }, properties: [], steps }));
+  const destroyed = t.mock.method(MiioProtocol.prototype, 'destroy');
+  const handlers = loadUiServer();
+
+  const result = await handlers['/test-device']({ ip: '192.0.2.1', token: 'ab'.repeat(16) });
+  assert.deepEqual(result, { success: true, steps });
+  const [options] = reportRun.mock.calls[0].arguments;
+  assert.equal(options.ip, '192.0.2.1');
+  assert.ok(options.protocol instanceof MiioProtocol, 'its own miIO protocol');
+  assert.ok(options.storagePath.startsWith(os.tmpdir()), 'not the storage of the running plugin');
+  assert.equal(destroyed.mock.callCount(), 1, 'the socket is closed');
+});

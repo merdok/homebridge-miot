@@ -71,3 +71,13 @@ test('a MiCloud request never takes longer than one poll', t => {
   const fresh = new MiotConnection('192.0.2.80', 'token', '4242', 'Fan', noopLogger);
   assert.equal(fresh.miCloudTimeoutLimit, Constants.DEFAULT_POLLING_INTERVAL);
 });
+
+test('destroy() stops the device for good and closes its socket', () => {
+  const md = localDevice();
+  let closed = 0;
+  md.connection.miioProtocol.destroy = () => { closed++; };
+  md.started = true;
+  md.destroy();
+  assert.equal(md.isStarted(), false);
+  assert.equal(closed, 1);
+});
