@@ -97,3 +97,76 @@ test('RobotCleanerMatterAccessory publishes WaterTankEmpty (68) for d109gl fault
   assert.equal(recUpdate[1].operationalError.errorStateId, MATTER_RVC_ERROR_STATES.NO_ERROR);
   assert.equal(recUpdate[1].operationalError.errorStateDetails, undefined);
 });
+
+test('xiaomi.vacuum.d109gl ignores residual 100xxx fault codes during normal operation', async () => {
+  const { vacuum } = await setup();
+  const updates = [];
+  const api = {
+    matter: {
+      deviceTypes: { RoboticVacuumCleaner: {} },
+      updateAccessoryState: async (_id, cluster, values) => updates.push([cluster, values])
+    }
+  };
+  const wrapper = new RobotCleanerMatterAccessory('X20 Max', vacuum, 'uuid-d109gl-100xxx', {}, api, logger);
+  await wrapper.init();
+
+  vacuum.statusProp().updateInternalValue(2); // Charging
+  vacuum.batteryLevelProp().updateInternalValue(100);
+  vacuum.faultProp().updateInternalValue(100008);
+  await wrapper._syncMatterState();
+
+  let opUpdate = updates.find(([cluster]) => cluster === 'rvcOperationalState');
+  assert.ok(opUpdate);
+  assert.equal(opUpdate[1].operationalState, MATTER_RVC_OPERATIONAL_STATES.DOCKED);
+  assert.equal(wrapper.getMatterAccessory().clusters.rvcOperationalState.operationalError.errorStateId, MATTER_RVC_ERROR_STATES.NO_ERROR);
+
+  // 200000+ warning codes still report ERROR when docked/idle, but not while actively cleaning
+  updates.length = 0;
+  vacuum.faultProp().updateInternalValue(210030);
+  await wrapper._syncMatterState();
+  opUpdate = updates.find(([cluster]) => cluster === 'rvcOperationalState');
+  assert.ok(opUpdate);
+  assert.equal(opUpdate[1].operationalState, MATTER_RVC_OPERATIONAL_STATES.ERROR);
+  assert.equal(opUpdate[1].operationalError.errorStateId, MATTER_RVC_ERROR_STATES.WATER_TANK_EMPTY);
+
+  updates.length = 0;
+  vacuum.statusProp().updateInternalValue(4); // Sweeping
+  await wrapper._syncMatterState();
+  opUpdate = updates.find(([cluster]) => cluster === 'rvcOperationalState');
+  assert.ok(opUpdate);
+  assert.equal(opUpdate[1].operationalState, MATTER_RVC_OPERATIONAL_STATES.RUNNING);
+  assert.equal(opUpdate[1].operationalError.errorStateId, MATTER_RVC_ERROR_STATES.NO_ERROR);
+
+  // status Error (15) always reports ERROR even with a 100xxx fault code
+  updates.length = 0;
+  vacuum.statusProp().updateInternalValue(15); // Error
+  vacuum.faultProp().updateInternalValue(100031);
+  await wrapper._syncMatterState();
+  opUpdate = updates.find(([cluster]) => cluster === 'rvcOperationalState');
+  assert.ok(opUpdate);
+  assert.equal(opUpdate[1].operationalState, MATTER_RVC_OPERATIONAL_STATES.ERROR);
+  assert.equal(opUpdate[1].operationalError.errorStateId, MATTER_RVC_ERROR_STATES.UNABLE_TO_START_OR_RESUME);
+});
+
+test('xiaomi.vacuum.d109gl reports Matter PowerSource.BatChargeState', async () => {
+  const { vacuum } = await setup();
+
+  // Unknown before battery level is fetched
+  assert.equal(vacuum.getMatterBatChargeState(), 0);
+
+  // Charging below 100%
+  vacuum.statusProp().updateInternalValue(2); // Charging
+  vacuum.batteryLevelProp().updateInternalValue(60);
+  vacuum.batteryStateProp().updateInternalValue(1); // Charging
+  assert.equal(vacuum.getMatterBatChargeState(), 1);
+
+  // Fully charged at 100% while charging/docked
+  vacuum.batteryLevelProp().updateInternalValue(100);
+  assert.equal(vacuum.getMatterBatChargeState(), 2);
+
+  // Not charging while sweeping
+  vacuum.statusProp().updateInternalValue(4); // Sweeping
+  vacuum.batteryLevelProp().updateInternalValue(85);
+  vacuum.batteryStateProp().updateInternalValue(2); // Not Charging
+  assert.equal(vacuum.getMatterBatChargeState(), 3);
+});
