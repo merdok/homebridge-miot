@@ -120,6 +120,13 @@
               "default": false,
               "required": false
             },
+            "legacyLocalControl": {
+              "title": "Legacy local control (miIO)",
+              "description": "Control supported older miIO devices (for example Yeelight Color Bulbs or Xiaomi Smart Plug 3680W) directly over the local network using legacy miIO commands instead of MiCloud. Only applies to models that implement legacy local control.",
+              "type": "boolean",
+              "default": false,
+              "required": false
+            },
             "token": {
               "title": "Device token",
               "description": "The token of the device.",
@@ -781,6 +788,7 @@
                 "devices[].prefsDir",
                 "devices[].pollingInterval",
                 "devices[].propertyChunkSize",
+                "devices[].legacyLocalControl",
                 "devices[].deepDebugLog",
                 "devices[].silentLog",
                 "devices[].deviceEnabled"

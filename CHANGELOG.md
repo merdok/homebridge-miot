@@ -5,6 +5,9 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## [Unreleased]
+### Added
+- Optional `legacyLocalControl` device option for legacy miIO local control of `yeelink.light.color3`, `yeelink.light.color5`, and `chuangmi.plug.hmi206` through the public `MiotDevice` API (MiCloud remains the default when disabled).
+- Added `--legacy-local-control` flag to `miot device` so legacy miIO devices can be checked with `legacyLocalControl` enabled.
 
 
 ## [2.5.0] - 2026-12-18

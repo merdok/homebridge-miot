@@ -24,6 +24,8 @@ function makeLog() {
 function makeFakeDevice(type = 'Fan') {
   return {
     initCalls: [],
+    legacyLocalControl: null,
+    setLegacyLocalControl(enabled) { this.legacyLocalControl = enabled; },
     async initDevice(chunkSize) { this.initCalls.push(chunkSize); },
     getMiotSpec: () => ({ type: 'urn:miot-spec-v2:device:fan:0000A005:zhimi-za5:1' }),
     getMiotSpecUrl: () => null,
@@ -75,8 +77,10 @@ test('start() creates the device class and reports it with deviceReady', async t
 });
 
 test('the MiotDevice gets the settings of the config', async t => {
-  const { controller } = await makeController(t, { model: 'zhimi.fan.za5', deviceId: '77', pollingInterval: 20, localSubscribe: true, localDiscovery: true });
+  const { controller, fakeDevice } = await makeController(t, { model: 'zhimi.fan.za5', deviceId: '77', pollingInterval: 20, localSubscribe: true, localDiscovery: true, legacyLocalControl: true });
+  const ready = deviceReady(controller);
   await controller.start();
+  await ready;
   const miotDevice = controller.getMiotDevice();
   assert.equal(miotDevice.connection.ip, '192.0.2.40');
   assert.equal(miotDevice.getDeviceId(), '77');
@@ -85,6 +89,7 @@ test('the MiotDevice gets the settings of the config', async t => {
   assert.equal(miotDevice.isLocalSubscribeEnabled(), true);
   assert.equal(miotDevice.connection.localDiscovery, true);
   assert.equal(miotDevice.connection.miCloudConfig.getUsername(), 'me');
+  assert.equal(fakeDevice.legacyLocalControl, true);
 });
 
 test('without a configured model and device id the cached ones are used', async t => {

@@ -136,7 +136,7 @@ Devices marked as 🔴[BLE Mesh] and 🟡[Zigbee] require a connection over a Ga
 -   chuangmi.plug.v1 (Xiaomi Chuangmi Plug V1) 🔵[MiCloud]
 -   chuangmi.plug.v3 (Xiaomi Chuangmi Plug V3) 🔵[MiCloud]
 -   chuangmi.plug.m1 (Xiaomi Chuangmi Plug M1) 🔵[MiCloud]
--   chuangmi.plug.hmi206 (Xiaomi Smart Plug 3680w) 🔵[MiCloud]
+-   chuangmi.plug.hmi206 (Xiaomi Smart Plug 3680w) 🔵[MiCloud] (optional local control via `legacyLocalControl`)
 -   cuco.plug.cp1m (Gosund Smart Plug CP1-AM)
 -   chuangmi.plug.hmi208 (Xiaomi Mijia Smart Wi-fi Plug) 🔵[MiCloud]
 -   zimi.powerstrip.v2 (Xiaomi Power Strip) 🔵[MiCloud]
@@ -216,11 +216,11 @@ Devices marked as 🔴[BLE Mesh] and 🟡[Zigbee] require a connection over a Ga
 ### Light
 
 -   leshi.light.wy0b01 (Scenario WIFI Dual Color Light)
--   yeelink.light.color3 (Yeelight LED Color Bulb YLDP02YL) 🔵[MiCloud]
+-   yeelink.light.color3 (Yeelight LED Color Bulb YLDP02YL) 🔵[MiCloud] (optional local control via `legacyLocalControl`)
 -   philips.light.bulb (Xiaomi Philips Smart LED) 🔵[MiCloud]
 -   yeelink.light.lamp1 (Xiaomi Mi Desk Lamp) 🔵[MiCloud]
 -   yeelink.light.strip4 (Yeelight Willow LED Lightstrip) 🔵[MiCloud]
--   yeelink.light.color5 (Xiaomi Mi Smart LED Bulb Essential MJDPL01YL) 🔵[MiCloud]
+-   yeelink.light.color5 (Xiaomi Mi Smart LED Bulb Essential MJDPL01YL) 🔵[MiCloud] (optional local control via `legacyLocalControl`)
 -   yeelink.light.color4 (Yeelight Smart LED Bulb 1S) 🔵[MiCloud]
 -   yeelink.light.color2 (Yeelight Smart LED Bulb 2) 🔵[MiCloud]
 -   yeelink.light.color1 (Yeelight Smart LED Bulb 1) 🔵[MiCloud]

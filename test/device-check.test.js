@@ -22,7 +22,9 @@ const quietLog = { info() {}, warn() {}, error() {}, debug() {} };
 
 function fakeDeviceClass({ type = 'Fan', requiresMiCloud = false } = {}) {
   return class ZhimiFanZa5 extends EventEmitter {
-    constructor(miotDevice) { super(); this.miotDevice = miotDevice; }
+    constructor(miotDevice) { super(); this.miotDevice = miotDevice; this.legacyLocalControl = false; }
+    setLegacyLocalControl(enabled) { this.legacyLocalControl = !!enabled; }
+    isLegacyLocalControlEnabled() { return !!this.legacyLocalControl; }
     async initDevice() { this.miotDevice.setRequiresMiCloud(requiresMiCloud); } // like AbstractDevice
     getMiotSpec() { return null; }
     getMiotSpecUrl() { return null; }
@@ -169,4 +171,40 @@ test('a device the plugin only partly supports gets a warning', async t => {
   const { result } = await report(t, { connected: true, miot: 'ok', steps: allLanSteps }, { deviceClass: fakeDeviceClass({ type: DevTypes.GENERIC }), onPoll: answer });
   assert.equal(result.ok, true);
   assert.match(result.steps.find(item => item.check === 'plugin').text, /^The device answers, but the plugin only supports it partly: generic device/);
+});
+
+test('a no-miot device runs plugin setup when legacyLocalControl is enabled', async t => {
+  const lan = { connected: true, miot: 'no-miot', steps: [lanStep('connection'), lanStep('miot', 'info'), lanStep('subscribe')] };
+  const lanTest = t.mock.method(LanChecks, 'runDeviceTest', async () => ({ info: { model: 'yeelink.light.color3' }, ...lan }));
+  let sawLegacyEnabled = false;
+  const { result } = await check(t, {
+    run: runDeviceReport,
+    reportOptions: { protocol: {}, retries: 1, timeout: 800, legacyLocalControl: true },
+    onPoll: (miotDevice, device) => {
+      sawLegacyEnabled = device.isLegacyLocalControlEnabled();
+      answer(miotDevice);
+    }
+  });
+  assert.equal(result.ok, true);
+  assert.equal(sawLegacyEnabled, true);
+  assert.equal(lanTest.mock.calls[0].arguments[3].legacyLocalControl, true);
+  assert.ok(result.steps.some(item => item.check === 'plugin' && item.level === 'success'));
+});
+
+test('a device that times out on get_properties still runs plugin setup when legacyLocalControl is enabled', async t => {
+  const lan = { connected: true, miot: 'failed', steps: [lanStep('connection'), lanStep('miot', 'info'), lanStep('subscribe')] };
+  const lanTest = t.mock.method(LanChecks, 'runDeviceTest', async () => ({ info: { model: 'yeelink.light.color3' }, ...lan }));
+  let sawLegacyEnabled = false;
+  const { result } = await check(t, {
+    run: runDeviceReport,
+    reportOptions: { protocol: {}, retries: 1, timeout: 800, legacyLocalControl: true },
+    onPoll: (miotDevice, device) => {
+      sawLegacyEnabled = device.isLegacyLocalControlEnabled();
+      answer(miotDevice);
+    }
+  });
+  assert.equal(result.ok, true);
+  assert.equal(sawLegacyEnabled, true);
+  assert.equal(lanTest.mock.calls[0].arguments[3].legacyLocalControl, true);
+  assert.ok(result.steps.some(item => item.check === 'plugin' && item.level === 'success'));
 });
