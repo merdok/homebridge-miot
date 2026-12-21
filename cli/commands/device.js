@@ -69,6 +69,12 @@ exports.builder = {
     type: 'string',
     description: 'With --cloud: the device id (by default it is read from the device)'
   },
+  'legacy-local-control': {
+    required: false,
+    type: 'boolean',
+    default: false,
+    description: 'Enable legacyLocalControl (for older miIO models that support local miIO control)'
+  },
   debug: {
     required: false,
     alias: 'd',
@@ -105,7 +111,7 @@ function printProperties(properties) {
 }
 
 exports.handler = async argv => {
-  const { ip, token, model, wait, retries, timeout, debug, cloud, storage, homebridgeStorage, country, did } = argv;
+  const { ip, token, model, wait, retries, timeout, debug, cloud, storage, homebridgeStorage, country, did, legacyLocalControl } = argv;
 
   const storedToken = MiioProtocolHelper.getStoredToken(ip);
   if (!storedToken && !token) {
@@ -139,7 +145,8 @@ exports.handler = async argv => {
     retries,
     timeout,
     fetchSpec: model => MiotSpecFetcher.fetchMiotSpecByModel(model, true),
-    miCloud
+    miCloud,
+    legacyLocalControl: !!legacyLocalControl
   });
 
   let lastCheck = null;

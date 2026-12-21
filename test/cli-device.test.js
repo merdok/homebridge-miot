@@ -30,6 +30,8 @@ class FakeDevice {
     this.iv = crypto.createHash('md5').update(this.key).update(token).digest();
     this.requests = [];
     this.subscriptionTimestamp = 0;
+    this.model = 'zhimi.fan.za5';
+    this.legacyProps = null;
     this.socket = dgram.createSocket('udp4');
     this.socket.on('message', (msg, remote) => this._onMessage(msg, remote));
   }
@@ -92,8 +94,14 @@ class FakeDevice {
     if (request.method === undefined) return; // an acknowledgement of a push
     this.requests.push(request);
     const { id, method, params } = request;
-    if (method === 'miIO.info') return send({ id, result: { model: 'zhimi.fan.za5', did: String(DID), fw_ver: '1.0.0' } });
-    if (method === 'get_properties') return send({ id, result: params.map(p => ({ siid: p.siid, piid: p.piid, code: 0, value: true })) });
+    if (method === 'miIO.info') return send({ id, result: { model: this.model, did: String(DID), fw_ver: '1.0.0' } });
+    if (method === 'get_properties') {
+      if (this.legacyProps) {
+        return send({ id, error: { code: -32601, message: 'Method not found.' } });
+      }
+      return send({ id, result: params.map(p => ({ siid: p.siid, piid: p.piid, code: 0, value: true })) });
+    }
+    if (method === 'get_prop' && this.legacyProps) return send({ id, result: this.legacyProps });
     if (method === 'set_properties') return send({ id, result: params.map(p => ({ siid: p.siid, piid: p.piid, code: 0 })) });
     if (method === 'action') return send({ id, result: { code: 0, out: [] } });
     if (method === 'miIO.sub') {
@@ -109,9 +117,9 @@ class FakeDevice {
   }
 }
 
-function runCli(args) {
+function runCli(args, env = ENV) {
   return new Promise(resolve => {
-    execFile(process.execPath, [CLI, ...args], { env: ENV, timeout: 40000 }, (err, stdout, stderr) => {
+    execFile(process.execPath, [CLI, ...args], { env, timeout: 40000 }, (err, stdout, stderr) => {
       resolve({ code: err ? (err.code ?? 1) : 0, out: `${stdout}${stderr}` });
     });
   });
@@ -125,6 +133,8 @@ test.after(async () => {
 });
 test.beforeEach(() => {
   device.requests = [];
+  device.model = 'zhimi.fan.za5';
+  device.legacyProps = null;
 });
 
 const noCrash = out => assert.doesNotMatch(out, /TypeError|ReferenceError|Cannot find module|Unhandled/, out);
@@ -227,6 +237,35 @@ test('miot device reports a device that does not answer', async () => {
   assert.equal(code, 1, out);
   assert.match(out, /Could not connect to the device at 127\.0\.0\.2: .*Make sure the ip and token are correct\./);
   assert.doesNotMatch(out, /Plugin/, 'no plugin setup without a connection');
+});
+
+test('miot device checks a legacy miIO bulb only when --legacy-local-control is passed', async t => {
+  const legacyHome = fs.mkdtempSync(path.join(os.tmpdir(), 'miot-cli-legacy-test-'));
+  t.after(() => fs.rmSync(legacyHome, { recursive: true, force: true }));
+  const legacyEnv = { ...process.env, HOME: legacyHome, XDG_CONFIG_HOME: path.join(legacyHome, '.config'), APPDATA: legacyHome, LOCALAPPDATA: legacyHome, FORCE_COLOR: '0' };
+
+  device.model = 'yeelink.light.color3';
+  device.legacyProps = ['on', '80', '4000', '16711680', '2'];
+
+  const disabled = await runCli(['device', IP, '-t', TOKEN, '--wait', '20'], legacyEnv);
+  noCrash(disabled.out);
+  assert.equal(disabled.code, 1, disabled.out);
+  assert.doesNotMatch(disabled.out, /Plugin/, 'no plugin setup without --legacy-local-control');
+
+  device.requests = [];
+  const enabled = await runCli(['device', IP, '-t', TOKEN, '--wait', '20', '--legacy-local-control'], legacyEnv);
+  noCrash(enabled.out);
+  assert.equal(enabled.code, 0, enabled.out);
+  assert.match(enabled.out, /Model: +yeelink\.light\.color3/);
+  assert.match(enabled.out, /Device class: +a device class for this model \(YeelinkLightColor3\)/);
+  assert.match(enabled.out, /Connection: +local network/);
+  assert.match(enabled.out, /light:on \(2\.1\): true/);
+  assert.match(enabled.out, /light:brightness \(2\.2\): 80/);
+  assert.match(enabled.out, /light:color-temperature \(2\.3\): 4000/);
+  assert.match(enabled.out, /light:color \(2\.4\): 16711680/);
+  assert.match(enabled.out, /light:mode \(2\.5\): 2/);
+  assert.match(enabled.out, /The device works with the plugin: a device class for this model \(YeelinkLightColor3\), 5 properties read\./);
+  assert.ok(device.methods().includes('get_prop'), 'legacy get_prop was called');
 });
 
 test('miot device --cloud needs a MiCloud session from miot cloud login', async () => {

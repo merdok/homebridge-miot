@@ -32,9 +32,10 @@ test('the switches have their defaults', () => {
   assert.equal(defaults.isCustomAccessory(), false);
   assert.equal(defaults.isDeepDebugLogEnabled(), false);
   assert.equal(defaults.isSilentLogEnabled(), false);
+  assert.equal(defaults.isLegacyLocalControlEnabled(), false);
   assert.equal(defaults.getPropertyChunkSize(), undefined);
 
-  const set = make({ deviceEnabled: false, customAccessory: true, deepDebugLog: true, silentLog: true, propertyChunkSize: 5, localDiscovery: true, localSubscribe: true });
+  const set = make({ deviceEnabled: false, customAccessory: true, deepDebugLog: true, silentLog: true, propertyChunkSize: 5, localDiscovery: true, localSubscribe: true, legacyLocalControl: true });
   assert.equal(set.isEnabled(), false);
   assert.equal(set.isCustomAccessory(), true);
   assert.equal(set.isDeepDebugLogEnabled(), true);
@@ -42,6 +43,7 @@ test('the switches have their defaults', () => {
   assert.equal(set.getPropertyChunkSize(), 5);
   assert.equal(set.getLocalDiscovery(), true);
   assert.equal(set.getLocalSubscribe(), true);
+  assert.equal(set.isLegacyLocalControlEnabled(), true);
 });
 
 test('the files are in the plugin directory of the storage path, or in prefsDir', () => {
