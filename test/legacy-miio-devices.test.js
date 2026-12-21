@@ -284,3 +284,68 @@ test('yeelink.light.color3 does not intercept unmapped extension properties', as
   assert.equal(setPropertyCalls, 1);
   assert.deepEqual(calls, []);
 });
+
+test('startCustomPolling skips when disabled or on MiCloud, otherwise connects and polls get_prop', async t => {
+  t.mock.timers.enable({ apis: ['setInterval', 'setTimeout'] });
+
+  const disabled = makeDevice(YeelinkLightColor3, 'yeelink.light.color3', { legacyLocalControl: false });
+  await disabled.device.initDevice();
+  assert.equal(disabled.device.startCustomPolling(), false);
+
+  const cloud = makeDevice(YeelinkLightColor3, 'yeelink.light.color3', { legacyLocalControl: true, useMiCloud: true });
+  await cloud.device.initDevice();
+  assert.equal(cloud.device.startCustomPolling(), false);
+
+  let connected = false;
+  let connectAttempts = 0;
+  const { md, device, calls } = makeDevice(YeelinkLightColor3, 'yeelink.light.color3', {
+    handler: (method) => (method === 'get_prop' ? ['on', '60', '3800', '16711680', '2'] : ['ok'])
+  });
+  t.after(() => device.stopCustomPolling());
+  md.isConnected = () => connected;
+  md.connect = async () => {
+    connectAttempts++;
+    if (connectAttempts === 1) {
+      throw new Error('temporary timeout');
+    }
+    connected = true;
+  };
+
+  let initialFetch = 0;
+  md.on(Events.MIOT_DEVICE_INITIAL_PROPERTY_FETCH_DONE, () => initialFetch++);
+
+  await device.initDevice();
+  assert.equal(device.startCustomPolling(), true);
+  await new Promise(resolve => setImmediate(resolve));
+  assert.equal(connectAttempts, 1);
+  assert.equal(initialFetch, 0);
+
+  t.mock.timers.tick(15000);
+  await new Promise(resolve => setImmediate(resolve));
+  assert.equal(connectAttempts, 2);
+  assert.equal(initialFetch, 1);
+  assert.deepEqual(calls, [{ method: 'get_prop', params: ['power', 'bright', 'ct', 'rgb', 'color_mode'] }]);
+  assert.equal(device.getPropertyValue('light:on'), true);
+  assert.equal(device.getPropertyValue('light:brightness'), 60);
+
+  device.stopCustomPolling();
+});
+
+test('startCustomPolling emits PROPERTY_POLLING_UNAVAILABLE when connected but get_prop fails', async () => {
+  for (const [DeviceClass, model] of [
+    [YeelinkLightColor3, 'yeelink.light.color3'],
+    [ChuangmiPlugHmi206, 'chuangmi.plug.hmi206']
+  ]) {
+    const { md, device } = makeDevice(DeviceClass, model, {
+      handler: () => { throw new Error('unknown_method'); }
+    });
+    md.isConnected = () => true;
+    await device.initDevice();
+
+    const unavailable = new Promise(resolve => device.once(Events.PROPERTY_POLLING_UNAVAILABLE, resolve));
+    assert.equal(device.startCustomPolling(), true);
+    const err = await unavailable;
+    assert.match(err.message, /get_prop/);
+    device.stopCustomPolling();
+  }
+});

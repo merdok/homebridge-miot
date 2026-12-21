@@ -32,6 +32,7 @@ class FakeDevice {
     this.subscriptionTimestamp = 0;
     this.model = 'zhimi.fan.za5';
     this.legacyProps = null;
+    this.legacyDropGetProperties = false;
     this.socket = dgram.createSocket('udp4');
     this.socket.on('message', (msg, remote) => this._onMessage(msg, remote));
   }
@@ -96,6 +97,9 @@ class FakeDevice {
     const { id, method, params } = request;
     if (method === 'miIO.info') return send({ id, result: { model: this.model, did: String(DID), fw_ver: '1.0.0' } });
     if (method === 'get_properties') {
+      if (this.legacyDropGetProperties) {
+        return; // silently drop request, like real yeelink.light.color3 firmware
+      }
       if (this.legacyProps) {
         return send({ id, error: { code: -32601, message: 'Method not found.' } });
       }
@@ -135,6 +139,7 @@ test.beforeEach(() => {
   device.requests = [];
   device.model = 'zhimi.fan.za5';
   device.legacyProps = null;
+  device.legacyDropGetProperties = false;
 });
 
 const noCrash = out => assert.doesNotMatch(out, /TypeError|ReferenceError|Cannot find module|Unhandled/, out);
@@ -266,6 +271,36 @@ test('miot device checks a legacy miIO bulb only when --legacy-local-control is 
   assert.match(enabled.out, /light:mode \(2\.5\): 2/);
   assert.match(enabled.out, /The device works with the plugin: a device class for this model \(YeelinkLightColor3\), 5 properties read\./);
   assert.ok(device.methods().includes('get_prop'), 'legacy get_prop was called');
+});
+
+test('miot device --legacy-local-control works when get_properties silently times out', async t => {
+  const legacyHome = fs.mkdtempSync(path.join(os.tmpdir(), 'miot-cli-legacy-timeout-'));
+  t.after(() => fs.rmSync(legacyHome, { recursive: true, force: true }));
+  const legacyEnv = { ...process.env, HOME: legacyHome, XDG_CONFIG_HOME: path.join(legacyHome, '.config'), APPDATA: legacyHome, LOCALAPPDATA: legacyHome, FORCE_COLOR: '0' };
+
+  device.model = 'yeelink.light.color3';
+  device.legacyProps = ['on', '80', '4000', '16711680', '2'];
+  device.legacyDropGetProperties = true;
+
+  const enabled = await runCli(['device', IP, '-t', TOKEN, '--retries', '0', '--timeout', '500', '--wait', '10', '--legacy-local-control'], legacyEnv);
+  noCrash(enabled.out);
+  assert.equal(enabled.code, 0, enabled.out);
+  assert.match(enabled.out, /Model: +yeelink\.light\.color3/);
+  assert.match(enabled.out, /Device class: +a device class for this model \(YeelinkLightColor3\)/);
+  assert.match(enabled.out, /Connection: +local network/);
+  assert.match(enabled.out, /light:on \(2\.1\): true/);
+  assert.match(enabled.out, /light:brightness \(2\.2\): 80/);
+  assert.match(enabled.out, /light:color-temperature \(2\.3\): 4000/);
+  assert.match(enabled.out, /light:color \(2\.4\): 16711680/);
+  assert.match(enabled.out, /light:mode \(2\.5\): 2/);
+  assert.match(enabled.out, /The device works with the plugin: a device class for this model \(YeelinkLightColor3\), 5 properties read\./);
+  // Only the initial LanChecks probe calls get_properties (before the plugin setup miIO.info);
+  // runDeviceCheck uses get_prop directly without touching get_properties.
+  const methods = device.methods();
+  const lastGetProperties = methods.lastIndexOf('get_properties');
+  const firstGetProp = methods.indexOf('get_prop');
+  assert.ok(firstGetProp > lastGetProperties, `expected get_prop after get_properties, got: ${methods.join(', ')}`);
+  assert.equal(methods.filter(m => m === 'get_prop').length, 1);
 });
 
 test('miot device --cloud needs a MiCloud session from miot cloud login', async () => {
