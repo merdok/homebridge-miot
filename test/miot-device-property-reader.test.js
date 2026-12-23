@@ -142,3 +142,20 @@ test('the reader runs once per poll, not once per property chunk', async t => {
   await md.requestAllProperties();
   assert.equal(reads, 1);
 });
+
+test('deviceSpecificSetup runs at the end of initDevice, after requiresMiCloud is applied', async t => {
+  const { md } = makeDevice(t);
+  const seen = [];
+  class Bulb extends BaseDevice {
+    requiresMiCloud() { return false; }
+    deviceSpecificSetup() {
+      seen.push(this.getMiotDevice().shouldUseMiCloud());
+      this.getMiotDevice().setPropertyReader(async () => [{ siid: 2, piid: 1, value: true }]);
+    }
+  }
+  md.connection.setRequiresMiCloud(true); // what the device class changes in initDevice
+  await new Bulb(md, 'Bulb', noopLogger).initDevice();
+  assert.deepEqual(seen, [false], 'once, with the requiresMiCloud of the device class');
+  await md.requestAllProperties();
+  assert.equal(md.getProperty('light:on').getValue(), true, 'the registered reader is used');
+});
