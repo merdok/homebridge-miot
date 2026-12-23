@@ -7,6 +7,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ## [Unreleased]
 ### Fixed
 - Xiaomi Robot Vacuum X20 Max (`xiaomi.vacuum.d109gl`): no longer shows "Unable to start cleaning" in Apple Home while it charges or cleans normally, and shows whether it is charging (thanks @devy1540).
+- Older Roborock robots that only answer the legacy miIO status: they now show as not responding while they are offline, and update again by themselves when they are back.
 
 
 ## [2.5.0] - 2026-12-18

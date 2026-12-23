@@ -57,13 +57,15 @@ function makeLegacyRobot(miio = {}) {
 
 // sets the robot up like the plugin and starts the polling; the timers are mocked
 async function startPolling(t, robot, md) {
-  t.mock.timers.enable({ apis: ['setInterval'] });
-  t.after(() => { md.stop(); robot.legacyMiioStatus.stopPolling(); });
+  t.mock.timers.enable({ apis: ['setInterval', 'setTimeout'] });
+  t.after(() => md.stop());
   await robot.initDevice();
   md.started = true; // as after startPropertyPolling()
   await md._startPropertyPolling();
-  await new Promise(resolve => setImmediate(resolve)); // the robot answers the event
+  await flush(); // the robot answers the event and the polling starts again with get_status
 }
+
+const flush = async () => { for (let i = 0; i < 5; i++) await new Promise(resolve => setImmediate(resolve)); };
 
 test('the robot cleaner does not hook into the MiotDevice', () => {
   const { md } = makeLegacyRobot();
@@ -107,16 +109,42 @@ test('get_status is read again with the polling interval until the device is sto
 
   state = 5;
   t.mock.timers.tick(md.getPollingInterval());
-  await new Promise(resolve => setImmediate(resolve));
+  await flush();
   assert.equal(md.getProperty('vacuum:status').getValue(), STATUS.sweeping);
   assert.equal(polls, 1);
 
   md.stop();
   t.mock.timers.tick(md.getPollingInterval());
   t.mock.timers.tick(md.getPollingInterval());
-  await new Promise(resolve => setImmediate(resolve));
+  await flush();
   assert.equal(sent.filter(call => call[1] === 'get_status').length, 2, 'no reads after stop()');
-  assert.equal(robot.legacyMiioStatus.pollInterval, null);
+  assert.equal(md.updateDevicePropertiesInterval, undefined);
+});
+
+test('a robot that stops answering get_status is disconnected and polled again once it answers', async t => {
+  let online = true;
+  const { md, robot } = makeLegacyRobot({
+    get_properties: 'unknown_method',
+    get_status: () => { if (!online) throw new Error('Call to device timed out'); return [{ state: 8 }]; }
+  });
+  md.connection._connectToLocalDevice = async () => { md.connection.localConnected = true; };
+  let disconnected = 0;
+  md.on(Events.MIOT_DEVICE_DISCONNECTED, () => disconnected++);
+  await startPolling(t, robot, md);
+
+  online = false;
+  for (let i = 0; i < 4; i++) {
+    t.mock.timers.tick(md.getPollingInterval());
+    await flush();
+  }
+  assert.equal(disconnected, 1, 'shown as not reachable');
+  assert.equal(md.isConnected(), false);
+
+  online = true;
+  t.mock.timers.tick(md.connection.getReconnectInterval());
+  await flush();
+  assert.equal(md.isConnected(), true);
+  assert.ok(md.updateDevicePropertiesInterval, 'polled with get_status again');
 });
 
 test('a device that answers get_properties is not asked for get_status', async t => {
@@ -126,7 +154,7 @@ test('a device that answers get_properties is not asked for get_status', async t
   });
   await startPolling(t, robot, md);
   assert.deepEqual(sent.map(call => call[1]), ['get_properties']);
-  assert.equal(robot.legacyMiioStatus.pollInterval, null);
+  assert.equal(md.propertyReader, null);
 });
 
 test('a robot that answers neither warns and reports that it cannot be polled', async t => {
