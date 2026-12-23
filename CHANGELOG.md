@@ -6,7 +6,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 ### Fixed
-- Xiaomi Robot Vacuum X20 Max (`xiaomi.vacuum.d109gl`): ignore residual `100xxx` event/notice codes in `vacuum:fault` during normal charging or cleaning so Matter does not stay stuck in an error state ("Unable to start cleaning"), and report `PowerSource.BatChargeState` for accurate charging status in Apple Home.
+- Xiaomi Robot Vacuum X20 Max (`xiaomi.vacuum.d109gl`): no longer shows "Unable to start cleaning" in Apple Home while it charges or cleans normally, and shows whether it is charging (thanks @devy1540).
 
 
 ## [2.5.0] - 2026-12-18
