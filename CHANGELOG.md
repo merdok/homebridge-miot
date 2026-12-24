@@ -10,6 +10,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Older Roborock robots that only answer the legacy miIO status: they now show as not responding while they are offline, and update again by themselves when they are back.
 - Properties shown as a lightbulb or fan with a percentage (e.g. the screen brightness of the `zhimi.airpurifier.mb4`): turning them on now restores the value they had before they were last turned off, instead of the value from the first time they were turned off. They can also be turned on again after an "off" command (e.g. from a scene) reached them while they were already off (thanks @Lyrnc).
 - Properties shown as a fan: turning the fan on while it is already on (e.g. with Siri) keeps its speed instead of jumping back to the speed it had when it was last turned off.
+- Devices that are not connected (e.g. unplugged) now show as "No Response" in HomeKit, also their sensors. Before, they showed made-up values such as 0° and 0% humidity (thanks @joannadal).
 
 
 ## [2.5.0] - 2026-12-18
